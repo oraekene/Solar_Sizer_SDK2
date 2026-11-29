@@ -48,6 +48,8 @@ export type ProvenanceEntry = {
   source: string;
   kind: 'stated' | 'datasheet' | 'pool' | 'model_parse' | 'class_derived';
   confidence: 'high' | 'medium' | 'low';
+  /** The page the value came from, when it came from a datasheet. */
+  url?: string;
 };
 
 export type Proposal = {
@@ -134,10 +136,21 @@ function fieldValue(
     (a, b) => rank(b) - rank(a) || Number(trusted(b)) - Number(trusted(a)),
   );
   for (const offer of ordered) {
-    const value = offer.stated_specs[field];
+    const value = valueOf(offer, field);
     if (value !== undefined && value !== null && value !== '') return { value, source: offer };
   }
   return null;
+}
+
+// A datasheet value sits in its own list on the offer, so the seller
+// statement is kept and the review screen can show both.
+function valueOf(offer: MergeOffer, field: string): unknown {
+  const datasheet = offer.trading_signals?.datasheet_specs;
+  if (datasheet && typeof datasheet === 'object') {
+    const value = (datasheet as Record<string, unknown>)[field];
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return offer.stated_specs[field];
 }
 
 // A value read from a listing title is a model parse, so it carries a medium
@@ -329,14 +342,18 @@ export function proposeCandidates(
       }
 
       const selectedValue = found.value;
+      // The flag is about the sellers, so their own numbers are compared. A
+      // datasheet settles the value but does not hide the disagreement.
       if (typeof selectedValue === 'number') {
-        const conflict = kept.some((offer) => {
-          const value = offer.stated_specs[field];
-          if (typeof value !== 'number') return false;
-          const scale = Math.max(Math.abs(selectedValue), Math.abs(value));
-          return scale > 0 && Math.abs(value - selectedValue) / scale > 0.01;
-        });
-        if (conflict) riskFlags.push(`sellers disagree on ${field}`);
+        const values = kept
+          .map((offer) => offer.stated_specs[field])
+          .filter((value): value is number => typeof value === 'number');
+        const lowest = Math.min(...values);
+        const highest = Math.max(...values);
+        const scale = Math.max(Math.abs(highest), Math.abs(lowest));
+        if (values.length > 1 && scale > 0 && (highest - lowest) / scale > 0.01) {
+          riskFlags.push(`sellers disagree on ${field}`);
+        }
       }
     }
 
@@ -345,12 +362,14 @@ export function proposeCandidates(
       if (!found) continue;
       proposedData[field] = found.value;
       const { kind, confidence } = provenanceKind(found.source, field);
+      const datasheetUrl = found.source.trading_signals?.datasheet_url;
       provenance.push({
         field,
         value: found.value,
         source: found.source.source_site,
         kind,
         confidence,
+        ...(kind === 'datasheet' && typeof datasheetUrl === 'string' ? { url: datasheetUrl } : {}),
       });
     }
 

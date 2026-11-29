@@ -1037,6 +1037,88 @@ export async function handleScraperRoute(
     return json({ success: true, count: ids.length, status });
   }
 
+  // A datasheet value is written onto the candidate's offers, because the next
+  // merge run reads the offers and would otherwise lose it. The field source
+  // is set to datasheet, so the value outranks every seller statement.
+  const datasheetMatch = pathname.match(/^\/api\/scraper\/candidates\/([^/]+)\/datasheet$/);
+  if (datasheetMatch && method === 'POST') {
+    const candidateId = decodeURIComponent(datasheetMatch[1]);
+    const body = await readBody(request);
+    const candidate = await env.DB
+      .prepare('SELECT * FROM hardware_candidates WHERE id = ?')
+      .bind(candidateId)
+      .first<Record<string, unknown>>();
+    if (!candidate) return json({ error: 'Candidate not found.' }, 404);
+    const candidateStatus = text(candidate.status);
+    if (['rejected', 'duplicate'].includes(candidateStatus)) {
+      return json(
+        {
+          error: 'candidate-not-enrichable',
+          message: `A ${candidateStatus} candidate is not enriched.`,
+        },
+        409,
+      );
+    }
+
+    const url = text(body.url);
+    if (!/^https?:\/\//i.test(url)) return badRequest('A datasheet needs its page url.');
+    const specs =
+      body.specs && typeof body.specs === 'object'
+        ? (body.specs as Record<string, unknown>)
+        : {};
+    const fields = Object.keys(specs).filter(
+      (field) => specs[field] !== null && specs[field] !== undefined && specs[field] !== '',
+    );
+    if (fields.length === 0) return badRequest('The datasheet states no value.');
+
+    const stored = parseJson(candidate.offer_ids);
+    const offerIds = Array.isArray(stored) ? stored.map((value) => text(value)).filter(Boolean) : [];
+    if (offerIds.length === 0) {
+      return json({ error: 'candidate-has-no-offers', message: 'The candidate has no offers to enrich.' }, 409);
+    }
+
+    let written = 0;
+    for (const offerId of offerIds) {
+      const offer = await env.DB
+        .prepare('SELECT stated_specs, trading_signals FROM hardware_offers WHERE id = ?')
+        .bind(offerId)
+        .first<Record<string, unknown>>();
+      if (!offer) continue;
+
+      const signals = { ...(parseJson(offer.trading_signals) as Record<string, unknown>) };
+      const sources =
+        signals.spec_sources && typeof signals.spec_sources === 'object'
+          ? { ...(signals.spec_sources as Record<string, unknown>) }
+          : {};
+      const datasheetSpecs =
+        signals.datasheet_specs && typeof signals.datasheet_specs === 'object'
+          ? { ...(signals.datasheet_specs as Record<string, unknown>) }
+          : {};
+      // The seller statement stays where it is. The datasheet value sits in
+      // its own list, so the review screen can show both and the merge run
+      // can pick the datasheet value over the statement.
+      for (const field of fields) {
+        datasheetSpecs[field] = specs[field];
+        sources[field] = 'datasheet';
+      }
+      signals.spec_sources = sources;
+      signals.datasheet_specs = datasheetSpecs;
+      signals.datasheet_url = url;
+
+      await env.DB
+        .prepare(
+          `UPDATE hardware_offers
+           SET trading_signals = ?, updated_at = datetime('now')
+           WHERE id = ?`,
+        )
+        .bind(JSON.stringify(signals), offerId)
+        .run();
+      written += 1;
+    }
+
+    return json({ success: true, count: written, fields });
+  }
+
   const publishMatch = pathname.match(/^\/api\/scraper\/candidates\/([^/]+)\/publish$/);
   if (publishMatch && method === 'POST') {
     const candidateId = decodeURIComponent(publishMatch[1]);

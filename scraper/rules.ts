@@ -211,6 +211,24 @@ export const REQUIRED_SPECS: Record<string, string[]> = {
   battery: ['voltage', 'capacity_ah', 'type', 'max_parallel_strings', 'min_c_rate'],
 };
 
+// The fields a datasheet may state for each product. The calculator uses the
+// required fields, and the rest are kept so the review screen can show them.
+export const DATASHEET_FIELDS: Record<string, string[]> = {
+  panel: ['watts', 'voc', 'isc', 'vmp', 'imp', 'efficiency_pct'],
+  battery: [
+    'voltage_v',
+    'capacity_ah',
+    'capacity_kwh',
+    'battery_type',
+    'chemistry',
+    'max_parallel_strings',
+    'min_c_rate',
+    'life_cycles',
+    'warranty_years',
+    'weight_kg',
+  ],
+};
+
 export function missingSpecs(productType: string, data: Record<string, unknown>): string[] {
   const required = REQUIRED_SPECS[productType] ?? [];
   return required.filter((field) => {

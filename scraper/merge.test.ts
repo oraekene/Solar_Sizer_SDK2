@@ -310,6 +310,37 @@ test('an official product page wins over a seller statement and the conflict is 
   assert.equal(proposals[0].status, 'pending_review');
 });
 
+test('a datasheet value wins over a seller statement and names its page', () => {
+  const offers = [
+    panel({
+      id: 'a',
+      seller_id: 'seller-1',
+      trust_tier: 'verified',
+      stated_specs: { ...panel().stated_specs, voc: 50 },
+      trading_signals: { spec_source: 'stated' },
+    }),
+    panel({
+      id: 'b',
+      seller_id: 'seller-2',
+      trust_tier: 'established',
+      stated_specs: { ...panel().stated_specs, voc: 50 },
+      trading_signals: {
+        spec_sources: { voc: 'datasheet' },
+        datasheet_specs: { voc: 49.2 },
+        datasheet_url: 'https://www.felicitysolar.com/lpf',
+      },
+    }),
+  ];
+
+  const { proposals } = proposeCandidates(offers, { aliases, hardware: [] });
+  assert.equal(proposals[0].proposed_data.voc, 49.2);
+  const entry = proposals[0].provenance.find((item) => item.field === 'voc');
+  assert.equal(entry?.kind, 'datasheet');
+  assert.equal(entry?.url, 'https://www.felicitysolar.com/lpf');
+  // The sellers agree, so no conflict is reported.
+  assert.ok(!proposals[0].risk_flags.includes('sellers disagree on voc'));
+});
+
 test('the same photo at a different price records a cross-post signal', () => {
   const offers = [
     panel({ id: 'a', seller_id: 'seller-1', price: 100_000, image_hash: 'photo-1' }),

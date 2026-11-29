@@ -278,6 +278,25 @@ export default function ScraperReview({
   const estimatedFields = (selected?.provenance ?? []).filter(
     (entry) => entry.kind !== 'stated' && entry.kind !== 'datasheet',
   );
+  // The values read from the official page are kept beside the seller
+  // statement, so the reviewer sees the number and the page it came from.
+  const datasheetFields = new Map<string, { value: unknown; url: string | null }>();
+  for (const entry of (selected?.provenance ?? []).filter((row) => row.kind === 'datasheet')) {
+    datasheetFields.set(String(entry.field), {
+      value: entry.value,
+      url: typeof entry.url === 'string' ? entry.url : null,
+    });
+  }
+  for (const offer of modalOffers) {
+    const signals = offer.trading_signals ?? {};
+    const specs = signals.datasheet_specs;
+    if (!specs || typeof specs !== 'object') continue;
+    const url = typeof signals.datasheet_url === 'string' ? signals.datasheet_url : null;
+    for (const [field, value] of Object.entries(specs as Record<string, unknown>)) {
+      if (!datasheetFields.has(field)) datasheetFields.set(field, { value, url });
+    }
+  }
+  const datasheetEntries = [...datasheetFields.entries()];
 
   const bulkApprove = async () => {
     if (checked.length === 0) return;
@@ -497,6 +516,36 @@ export default function ScraperReview({
                       >
                         {url}
                       </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {datasheetEntries.length > 0 && (
+                <div>
+                  <h4 className="font-bold text-sm mb-2">Datasheet specifications</h4>
+                  <p className="text-xs text-stone-500 mb-2">
+                    These values came from the official page of the brand. They outrank the seller statement.
+                  </p>
+                  <div className="space-y-1.5">
+                    {datasheetEntries.map(([field, entry]) => (
+                      <div
+                        key={field}
+                        className="flex items-center justify-between gap-3 p-2 bg-emerald-50 border border-emerald-100 rounded-lg text-xs flex-wrap"
+                      >
+                        <span className="font-bold text-emerald-900">{field}</span>
+                        <span className="text-stone-700">{String(entry.value ?? '')}</span>
+                        {entry.url ? (
+                          <a
+                            href={entry.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-emerald-700 hover:text-emerald-800 font-semibold break-all"
+                          >
+                            {entry.url}
+                          </a>
+                        ) : null}
+                      </div>
                     ))}
                   </div>
                 </div>

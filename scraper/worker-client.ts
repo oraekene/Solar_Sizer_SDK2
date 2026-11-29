@@ -38,9 +38,21 @@ export type WorkerOfferRow = {
   canonical_id: string | null;
 };
 
+export type WorkerCandidateRow = {
+  id: string;
+  canonical_id: string;
+  product_type: string | null;
+  status: string;
+  proposed_data: Record<string, unknown>;
+  offer_ids: string[];
+  source_urls: string[];
+  provenance: Array<Record<string, unknown>>;
+  risk_flags: string[];
+};
+
 export type RunReport = {
   run_id: string;
-  kind: 'sweep' | 'discovery';
+  kind: 'sweep' | 'discovery' | 'datasheet';
   status: 'ok' | 'partial' | 'failed';
   sources: string[];
   report: Record<string, unknown>;
@@ -112,6 +124,27 @@ export class WorkerClient {
         body: JSON.stringify({ candidates: candidates.slice(start, start + 40) }),
       });
     }
+  }
+
+  async listCandidates(limit = 2000): Promise<WorkerCandidateRow[]> {
+    return (await this.request(`/api/scraper/candidates?limit=${limit}`)) as WorkerCandidateRow[];
+  }
+
+  // The datasheet values are written onto the candidate's offers, so the next
+  // merge run keeps them and they outrank every seller statement.
+  async applyDatasheet(
+    candidateId: string,
+    url: string,
+    specs: Record<string, unknown>,
+  ): Promise<number> {
+    const response = (await this.request(
+      `/api/scraper/candidates/${encodeURIComponent(candidateId)}/datasheet`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ url, specs }),
+      },
+    )) as { count?: number };
+    return response.count ?? 0;
   }
 
   async enqueueImages(items: Array<{ offer_id: string; image_url: string; image_hash: string }>): Promise<void> {
