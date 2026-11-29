@@ -48,6 +48,8 @@ export type ProvenanceEntry = {
   source: string;
   kind: 'stated' | 'datasheet' | 'pool' | 'model_parse' | 'class_derived';
   confidence: 'high' | 'medium' | 'low';
+  /** The page the value came from, when it came from a datasheet. */
+  url?: string;
 };
 
 export type Proposal = {
@@ -134,10 +136,21 @@ function fieldValue(
     (a, b) => rank(b) - rank(a) || Number(trusted(b)) - Number(trusted(a)),
   );
   for (const offer of ordered) {
-    const value = offer.stated_specs[field];
+    const value = valueOf(offer, field);
     if (value !== undefined && value !== null && value !== '') return { value, source: offer };
   }
   return null;
+}
+
+// A datasheet value sits in its own list on the offer, so the seller
+// statement is kept and the review screen can show both.
+function valueOf(offer: MergeOffer, field: string): unknown {
+  const datasheet = offer.trading_signals?.datasheet_specs;
+  if (datasheet && typeof datasheet === 'object') {
+    const value = (datasheet as Record<string, unknown>)[field];
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return offer.stated_specs[field];
 }
 
 // A value read from a listing title is a model parse, so it carries a medium
@@ -291,8 +304,9 @@ export function proposeCandidates(
     .filter((entry): entry is { row: HardwareRow; identity: Identity } => entry.identity !== null);
 
   const peersByWatts = peerTable(offers);
+  const proposalByGroup = new Map<string, Proposal>();
 
-  for (const group of groups.values()) {
+  for (const [groupKey, group] of groups) {
     const qualified = group.offers.filter(isQualified);
     const collapsed = collapseIdenticalOffers(qualified, thresholds);
     crossPosts.push(...collapsed.crossPosts);
@@ -328,14 +342,18 @@ export function proposeCandidates(
       }
 
       const selectedValue = found.value;
+      // The flag is about the sellers, so their own numbers are compared. A
+      // datasheet settles the value but does not hide the disagreement.
       if (typeof selectedValue === 'number') {
-        const conflict = kept.some((offer) => {
-          const value = offer.stated_specs[field];
-          if (typeof value !== 'number') return false;
-          const scale = Math.max(Math.abs(selectedValue), Math.abs(value));
-          return scale > 0 && Math.abs(value - selectedValue) / scale > 0.01;
-        });
-        if (conflict) riskFlags.push(`sellers disagree on ${field}`);
+        const values = kept
+          .map((offer) => offer.stated_specs[field])
+          .filter((value): value is number => typeof value === 'number');
+        const lowest = Math.min(...values);
+        const highest = Math.max(...values);
+        const scale = Math.max(Math.abs(highest), Math.abs(lowest));
+        if (values.length > 1 && scale > 0 && (highest - lowest) / scale > 0.01) {
+          riskFlags.push(`sellers disagree on ${field}`);
+        }
       }
     }
 
@@ -344,12 +362,14 @@ export function proposeCandidates(
       if (!found) continue;
       proposedData[field] = found.value;
       const { kind, confidence } = provenanceKind(found.source, field);
+      const datasheetUrl = found.source.trading_signals?.datasheet_url;
       provenance.push({
         field,
         value: found.value,
         source: found.source.source_site,
         kind,
         confidence,
+        ...(kind === 'datasheet' && typeof datasheetUrl === 'string' ? { url: datasheetUrl } : {}),
       });
     }
 
@@ -449,7 +469,7 @@ export function proposeCandidates(
       status = 'pending_review';
     }
 
-    proposals.push({
+    const proposal: Proposal = {
       id: `candidate:${canonical}`,
       canonical_id: canonical,
       bucket_key: group.identity.family_key,
@@ -464,19 +484,32 @@ export function proposeCandidates(
       provenance,
       low_confidence: median.low_confidence,
       risk_flags: riskFlags,
-    });
+    };
+    proposals.push(proposal);
+    proposalByGroup.set(groupKey, proposal);
   }
 
   // Two groups that share a brand and a family are a possible duplicate. The
-  // review screen shows them side by side.
+  // design says a weaker match is never merged on its own, so both sides
+  // carry the flag and a human decides. The pair list is also returned for
+  // the run report.
   const possibleDuplicates: Array<{ left: string; right: string }> = [];
   const entries = [...groups.entries()];
   for (let a = 0; a < entries.length; a += 1) {
     for (let b = a + 1; b < entries.length; b += 1) {
       const left = entries[a][1];
       const right = entries[b][1];
-      if (compareIdentity(left.identity, right.identity) === 'possible_duplicate') {
-        possibleDuplicates.push({ left: entries[a][0], right: entries[b][0] });
+      if (compareIdentity(left.identity, right.identity) !== 'possible_duplicate') continue;
+      possibleDuplicates.push({ left: entries[a][0], right: entries[b][0] });
+      const leftProposal = proposalByGroup.get(entries[a][0]);
+      const rightProposal = proposalByGroup.get(entries[b][0]);
+      if (leftProposal && rightProposal) {
+        if (!leftProposal.risk_flags.includes(`possible duplicate of ${rightProposal.canonical_id}`)) {
+          leftProposal.risk_flags.push(`possible duplicate of ${rightProposal.canonical_id}`);
+        }
+        if (!rightProposal.risk_flags.includes(`possible duplicate of ${leftProposal.canonical_id}`)) {
+          rightProposal.risk_flags.push(`possible duplicate of ${leftProposal.canonical_id}`);
+        }
       }
     }
   }

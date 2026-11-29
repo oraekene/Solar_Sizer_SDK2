@@ -310,6 +310,37 @@ test('an official product page wins over a seller statement and the conflict is 
   assert.equal(proposals[0].status, 'pending_review');
 });
 
+test('a datasheet value wins over a seller statement and names its page', () => {
+  const offers = [
+    panel({
+      id: 'a',
+      seller_id: 'seller-1',
+      trust_tier: 'verified',
+      stated_specs: { ...panel().stated_specs, voc: 50 },
+      trading_signals: { spec_source: 'stated' },
+    }),
+    panel({
+      id: 'b',
+      seller_id: 'seller-2',
+      trust_tier: 'established',
+      stated_specs: { ...panel().stated_specs, voc: 50 },
+      trading_signals: {
+        spec_sources: { voc: 'datasheet' },
+        datasheet_specs: { voc: 49.2 },
+        datasheet_url: 'https://www.felicitysolar.com/lpf',
+      },
+    }),
+  ];
+
+  const { proposals } = proposeCandidates(offers, { aliases, hardware: [] });
+  assert.equal(proposals[0].proposed_data.voc, 49.2);
+  const entry = proposals[0].provenance.find((item) => item.field === 'voc');
+  assert.equal(entry?.kind, 'datasheet');
+  assert.equal(entry?.url, 'https://www.felicitysolar.com/lpf');
+  // The sellers agree, so no conflict is reported.
+  assert.ok(!proposals[0].risk_flags.includes('sellers disagree on voc'));
+});
+
 test('the same photo at a different price records a cross-post signal', () => {
   const offers = [
     panel({ id: 'a', seller_id: 'seller-1', price: 100_000, image_hash: 'photo-1' }),
@@ -347,6 +378,81 @@ test('a battery keeps the shape that src/types.ts expects', () => {
   assert.equal(data.max_parallel_strings, 16);
   assert.equal(data.min_c_rate, 0.5);
   assert.equal(data.voltage_v, undefined);
+});
+
+test('a singular and a plural title are one battery, not two candidates', () => {
+  // The Felicity pair the owner saw: two Jiji titles that differ only by the
+  // trailing word landed on two canonical ids and two review rows.
+  const singular: MergeOffer[] = [
+    {
+      ...panel({ id: 'jiji:singular', source_site: 'jiji' }),
+      stated_specs: {
+        name: '17.5kwh 48v Felicity Lithium Ion Battery',
+        brand: 'felicity',
+        voltage_v: 48,
+        capacity_ah: 350,
+        battery_type: 'lithium',
+      },
+    },
+  ];
+  const plural: MergeOffer[] = [
+    {
+      ...panel({ id: 'jiji:plural', source_site: 'jiji', seller_id: 'jiji:seller:b', price: 105_000 }),
+      stated_specs: {
+        name: '17.5kwh 48v Felicity Lithium Ion Batteries',
+        brand: 'felicity',
+        voltage_v: 48,
+        capacity_ah: 350,
+        battery_type: 'lithium',
+      },
+    },
+  ];
+
+  const together = proposeCandidates([...singular, ...plural], { aliases, hardware: [] });
+  assert.equal(together.proposals.length, 1);
+  assert.equal(together.proposals[0].offer_ids.length, 2);
+
+  // The two shapes must also agree when they are proposed on different days,
+  // so the second run updates the stored candidate instead of adding one.
+  const alone = proposeCandidates(plural, { aliases, hardware: [] });
+  assert.equal(alone.proposals[0].canonical_id, together.proposals[0].canonical_id);
+});
+
+test('same family and different models are flagged as possible duplicates on both sides', () => {
+  const offers: MergeOffer[] = [
+    {
+      ...panel({ id: 'a', source_site: 'jiji' }),
+      stated_specs: {
+        name: 'Felicity 48V 350Ah Lithium Ion Battery',
+        brand: 'felicity',
+        voltage_v: 48,
+        capacity_ah: 350,
+        battery_type: 'lithium',
+      },
+    },
+    {
+      ...panel({ id: 'b', source_site: 'jumia', seller_id: 'jumia:seller:b', price: 105_000 }),
+      stated_specs: {
+        name: 'Felicity Solar 17.5kWh 48V 350Ah Lithium Ion Solar Storage Battery With High Energy Capacity',
+        brand: 'felicity',
+        voltage_v: 48,
+        capacity_ah: 350,
+        battery_type: 'lithium',
+      },
+    },
+  ];
+
+  const { proposals, possible_duplicates } = proposeCandidates(offers, { aliases, hardware: [] });
+  assert.equal(proposals.length, 2);
+  assert.equal(possible_duplicates.length, 1);
+  const ids = proposals.map((proposal) => proposal.canonical_id);
+  assert.ok(
+    proposals.every((proposal) =>
+      proposal.risk_flags.some((flag) =>
+        ids.some((id) => flag === `possible duplicate of ${id}` && id !== proposal.canonical_id),
+      ),
+    ),
+  );
 });
 
 test('a cross-post signal is removed when the current pool no longer has the pair', () => {

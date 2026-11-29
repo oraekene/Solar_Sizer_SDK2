@@ -220,6 +220,26 @@ async function main() {
   });
   assert.equal(savedCandidate.status, 200);
 
+  // A datasheet value is written onto the offers of the candidate, so the
+  // next merge run keeps it and it outranks the seller statement.
+  const datasheet = await api(`/api/scraper/candidates/${encodeURIComponent(candidateId)}/datasheet`, {
+    method: 'POST',
+    body: JSON.stringify({
+      url: 'https://www.route-check.example/550w',
+      specs: { voc: 49.5, isc: 13.8 },
+    }),
+  });
+  assert.equal(datasheet.status, 200, JSON.stringify(datasheet.body));
+  assert.equal(datasheet.body.count, 1);
+  const offerRow = database
+    .prepare('SELECT trading_signals FROM hardware_offers WHERE id = ?')
+    .get('jumia:route-check-listed') as { trading_signals: string };
+  const signals = JSON.parse(offerRow.trading_signals);
+  assert.equal(signals.datasheet_specs.voc, 49.5);
+  assert.equal(signals.datasheet_url, 'https://www.route-check.example/550w');
+  assert.equal(signals.spec_sources.voc, 'datasheet');
+  pass('a datasheet value is written onto the offers of the candidate');
+
   const published = await api(`/api/scraper/candidates/${encodeURIComponent(candidateId)}/publish`, {
     method: 'POST',
     body: JSON.stringify({ reviewer: 'route-check' }),

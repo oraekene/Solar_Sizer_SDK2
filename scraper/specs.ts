@@ -67,6 +67,13 @@ const RULES: Rule[] = [
   { field: 'pack_count', label: /packaging/i, read: readPlain },
 ];
 
+// The label of a field the calculator reads. A specification table often
+// puts the field name in its own row, so the reader needs to know which
+// words are field names.
+export function isSpecLabel(label: string): boolean {
+  return RULES.some((rule) => rule.label.test(label));
+}
+
 export function normalizeSpecs(pairs: Record<string, string>): SpecMap {
   const specs: SpecMap = {};
 
