@@ -45,6 +45,16 @@ const PROMPT = [
 
 let unifiedKey = null;
 
+// Every line carries the time it was written, because a long-running process
+// is read weeks later and an undated line cannot be placed on a timeline. The
+// gateway returns long error bodies, so a message is shortened to keep the log
+// readable.
+function log(...parts) {
+  const at = new Date().toISOString();
+  const text = parts.map((part) => String(part)).join(' ');
+  console.log(at, text.length > 200 ? `${text.slice(0, 200)}...` : text);
+}
+
 async function worker(path, init = {}) {
   const response = await fetch(`${WORKER_URL}${path}`, {
     ...init,
@@ -165,7 +175,7 @@ async function handle(item) {
       facts = await readImageFacts(image.bytes);
     } catch (error) {
       // A host without Pillow still reads the specs.
-      console.log(`queue ${item.id} has no image hash: ${error instanceof Error ? error.message : String(error)}`);
+      log(`queue ${item.id} has no image hash: ${error instanceof Error ? error.message : String(error)}`);
     }
 
     const result = await readSpecs(dataUrl);
@@ -173,7 +183,7 @@ async function handle(item) {
       method: 'POST',
       body: JSON.stringify({ status: 'done', result, ...facts }),
     });
-    console.log(`queue ${item.id} done`);
+    log(`queue ${item.id} done`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     try {
@@ -184,9 +194,9 @@ async function handle(item) {
     } catch {
       // The Worker is down, so the queue row keeps its state and the next
       // poll tries again.
-      console.log(`queue ${item.id} could not be marked as failed`);
+      log(`queue ${item.id} could not be marked as failed`);
     }
-    console.log(`queue ${item.id} failed: ${message}`);
+    log(`queue ${item.id} failed: ${message}`);
   }
 }
 
@@ -195,7 +205,7 @@ async function tick() {
   try {
     items = await worker('/api/scraper/queue?limit=5');
   } catch (error) {
-    console.log(`the queue could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    log(`the queue could not be read: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
   // The images are read at the same time. The gateway answers five image
@@ -203,13 +213,13 @@ async function tick() {
   await Promise.all(items.map((item) => handle(item)));
 }
 
-console.log(`drainer started, gateway ${GATEWAY_URL}, worker ${WORKER_URL}`);
+log(`drainer started, gateway ${GATEWAY_URL}, worker ${WORKER_URL}`);
 while (true) {
   // The drainer must not stop when the Worker or the gateway has a bad day.
   try {
     await tick();
   } catch (error) {
-    console.log(`the drainer hit an error: ${error instanceof Error ? error.message : String(error)}`);
+    log(`the drainer hit an error: ${error instanceof Error ? error.message : String(error)}`);
   }
   await new Promise((resolve) => setTimeout(resolve, POLL_MS));
 }
