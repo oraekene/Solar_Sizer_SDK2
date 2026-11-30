@@ -154,6 +154,7 @@ async function main(): Promise<void> {
     strikes,
     candidates: rebuilt.candidates,
     published: rebuilt.published,
+    superseded: rebuilt.superseded,
     excluded: rebuilt.excluded,
     collapsed: rebuilt.excluded.filter((entry) => entry.reason_code === 'duplicate_of_existing_offer').length,
     cross_posts: rebuilt.cross_posts,

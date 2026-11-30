@@ -276,6 +276,21 @@ test('a review needs candidate ids and a known status', async () => {
   assert.equal(badStatus?.status, 400);
 });
 
+test('the supersede route needs the ids this run still holds', async () => {
+  const env = { DB: {} } as any;
+
+  const noIds = await handleScraperRoute(
+    new Request('https://worker.test/api/scraper/candidates/supersede', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+    env,
+    '/api/scraper/candidates/supersede',
+    'POST',
+  );
+  assert.equal(noIds?.status, 400);
+});
+
 test('an enrichment result accepts known fields and drops empty readings', () => {
   assert.deepEqual(
     validateEnrichmentResult({ watts: 550, voc: null, battery_type: 'lithium' }),

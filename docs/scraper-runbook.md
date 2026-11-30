@@ -498,6 +498,19 @@ The drainer therefore stops when the PC is off or the owner signs out, and the i
 
 4. Confirm the drainer loop. The Worker queue is drained every 30 seconds, and the five images of one poll are read at the same time. A queued image gets a result, or an error that names the gateway call. If the gateway rejects the unified key, the drainer refreshes it once.
 
+### What the wrapper logs, and why each line is there
+
+The task starts `start-drainer-hidden.vbs`, which waits for `run-drainer.ps1`, which waits for the drainer. A blocked step therefore blocks the whole chain, so the wrapper bounds every step that can block.
+
+| Log line | Meaning |
+| --- | --- |
+| `[...] start` | The wrapper began. It is written before anything that can block. |
+| `[...] running commit <short sha>` | The commit the drainer is about to run. When the fetch fails this is the line that shows the code is not the latest `main`. |
+| `the fetch failed three times, the drainer keeps the code it has` | GitHub was unreachable after three attempts, so the worktree was not moved. The drainer still runs on the code it holds. |
+| `... drainer exit <code>` | The drainer stopped, and the task restarts it. |
+
+The fetch is bounded by `GIT_HTTP_LOW_SPEED_LIMIT` and `GIT_HTTP_LOW_SPEED_TIME`, so a connection that stops delivering bytes is abandoned after 30 seconds instead of holding the wrapper, and it is retried three times. The wrapper also names `utf8` on every write, because Windows PowerShell 5.1 writes UTF-16LE through a redirection and ANSI through `Add-Content`, which left half the log unreadable. Every drainer line carries an ISO timestamp, and a message longer than 200 characters is shortened, because the gateway returns a long error body.
+
 ### The image hash and the thumbnail
 
 Each drained image also gives the Worker a difference hash and a small JPEG thumbnail. The Worker stores them in `image_phash` and `image_thumb`. The hash lets the merge rules collapse a re-encoded copy of one photo, and the thumbnail lets the review screen show a picture of the offer. The merge collapses a copy only for the same seller on the same site, because two sellers often reuse a manufacturer photo.

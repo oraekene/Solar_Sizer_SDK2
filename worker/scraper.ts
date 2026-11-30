@@ -987,6 +987,31 @@ export async function handleScraperRoute(
     return json({ success: true, count: candidates.length, written });
   }
 
+  // The candidates this run still holds. A row that is not named and is not
+  // terminal was replaced, so it leaves the queue instead of keeping the flags
+  // it carried when it was last proposed.
+  if (pathname === '/api/scraper/candidates/supersede' && method === 'POST') {
+    const body = await readBody(request);
+    const ids = Array.isArray(body.ids) ? body.ids.map((id) => text(id)).filter(Boolean) : [];
+    if (ids.length === 0) return badRequest('No candidate ids in the request.');
+
+    // json_each expands the id list inside SQLite, so one bound parameter
+    // carries any number of ids and no placeholder limit is reached.
+    const result = await env.DB
+      .prepare(
+        `UPDATE hardware_candidates
+         SET status = 'duplicate',
+             rejected_with_reason = 'superseded',
+             updated_at = datetime('now')
+         WHERE status IN ('new', 'enriched', 'suggested', 'pending_review')
+           AND id NOT IN (SELECT value FROM json_each(?))`,
+      )
+      .bind(JSON.stringify(ids))
+      .run();
+
+    return json({ success: true, superseded: result.meta?.changes ?? 0, live: ids.length });
+  }
+
   if (pathname === '/api/scraper/candidates' && method === 'GET') {
     const url = new URL(request.url);
     const status = url.searchParams.get('status');

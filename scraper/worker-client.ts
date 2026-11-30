@@ -36,6 +36,7 @@ export type WorkerOfferRow = {
   not_found_strikes: number;
   last_checked: string | null;
   canonical_id: string | null;
+  bucket_key: string | null;
 };
 
 export type WorkerCandidateRow = {
@@ -124,6 +125,21 @@ export class WorkerClient {
         body: JSON.stringify({ candidates: candidates.slice(start, start + 40) }),
       });
     }
+  }
+
+  /**
+   * The candidate ids this run still holds. Every other row that waits for a
+   * human was replaced, so it leaves the queue and stops showing the flags it
+   * carried when it was last proposed. The Worker expands the list inside
+   * SQLite, so any number of ids travels in one request.
+   */
+  async supersedeCandidates(ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const response = (await this.request('/api/scraper/candidates/supersede', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    })) as { superseded?: number };
+    return response.superseded ?? 0;
   }
 
   async listCandidates(limit = 2000): Promise<WorkerCandidateRow[]> {

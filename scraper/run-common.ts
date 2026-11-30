@@ -130,6 +130,8 @@ export function rowToPayload(row: WorkerOfferRow): OfferPayload {
 export type RebuildResult = {
   candidates: number;
   published: number;
+  /** Rows that left the queue because a newer candidate replaced them. */
+  superseded: number;
   proposals: Proposal[];
   excluded: Array<{ offer_id: string; reason_code: string }>;
   cross_posts: CrossPost[];
@@ -271,17 +273,28 @@ export async function rebuildAndPublish(
         before.fx_rate_date !== offer.fx_rate_date ||
         before.fx_source !== offer.fx_source ||
         before.reason_code !== offer.reason_code);
+    // An offer whose identity moved under a new rule keeps its old canonical id
+    // until the page is crawled again, which leaves the row pointing at a
+    // candidate that no longer exists. The id is written now, so the offer and
+    // the candidate that owns it agree.
+    const target = canonicalByOffer.get(id);
+    const identityChanged =
+      !!before &&
+      !!target &&
+      (before.canonical_id !== target.canonical_id || before.bucket_key !== target.bucket_key);
     if (
       changedKeys.has(id) ||
       excludedById.has(id) ||
       crossPostSignals.affected.has(id) ||
-      fxChanged
+      fxChanged ||
+      identityChanged
     ) {
       toSave.set(id, prepareForSave(offer));
     }
   }
 
   const changed = [...toSave.values()];
+
   await client.saveOffers(changed);
   await client.enqueueImages(
     finalChanged
@@ -324,9 +337,24 @@ export async function rebuildAndPublish(
     }
   }
 
+  // A row that this run did not propose was replaced by a newer candidate, so
+  // it leaves the review queue instead of keeping the flags it carried when it
+  // was last proposed. Without this the queue accumulates rows that no sweep
+  // will ever touch again.
+  let superseded = 0;
+  try {
+    superseded = await client.supersedeCandidates(proposals.map((proposal) => proposal.id));
+  } catch (error) {
+    publishErrors.push({
+      id: 'supersede',
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   return {
     candidates: proposals.length,
     published,
+    superseded,
     proposals,
     excluded,
     cross_posts,
