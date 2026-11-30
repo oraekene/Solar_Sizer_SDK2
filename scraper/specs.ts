@@ -59,7 +59,7 @@ const RULES: Rule[] = [
   { field: 'chemistry', label: /cell technology|chemistry|electrolyte/i, read: readText },
   { field: 'battery_type', label: /cell technology|chemistry|electrolyte/i, read: readBatteryType },
   { field: 'cell_type', label: /cell type/i, read: readText },
-  { field: 'max_parallel_strings', label: /max parallel quantity/i, read: readPlain },
+  { field: 'max_parallel_strings', label: /max(imum)? parallel (quantity|number)/i, read: readPlain },
   { field: 'min_c_rate', label: /charge\/discharge current|charge current|discharge current/i, read: readCRate },
   { field: 'life_cycles', label: /life cycles/i, read: readPlain },
   { field: 'warranty_years', label: /warranty/i, read: readPlain },

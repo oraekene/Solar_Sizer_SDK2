@@ -5,8 +5,10 @@ import {
   decodeBingLink,
   decodeEntities,
   isMarketplace,
-  modelTokens,
+  modelCodes,
+  modelNumbers,
   officialResults,
+  pageNamesModel,
   parseBingResults,
   parseSpecLines,
   parseSpecPairs,
@@ -60,13 +62,20 @@ test('the brand words skip the product and chemistry words', () => {
   assert.deepEqual(brandWords('FEL 17.5kWh 48V 350Ah', { Felicity: ['FEL'] }), ['felicity', 'fel']);
 });
 
-test('the model tokens are normalised so a dotted or hyphenated code still matches', () => {
-  assert.deepEqual(modelTokens('Felicity 17.5kWh 48V 350Ah LPF-2110'), [
-    '175kwh',
-    '48v',
-    '350ah',
-    'lpf2110',
+test('the model numbers carry their unit and the model codes drop the marks', () => {
+  assert.deepEqual(modelNumbers('Felicity 17.5kWh 48V 350Ah LPF-2110'), [
+    { value: 17500, kind: 'energy' },
+    { value: 48, kind: 'voltage' },
+    { value: 350, kind: 'charge' },
   ]);
+  assert.deepEqual(modelCodes('Felicity 17.5kWh 48V 350Ah LPF-2110'), ['lpf2110']);
+});
+
+test('a page that rounds the energy still names the product', () => {
+  const page = 'Itel IPW-25100 Nominal Energy 2.56kWh Nominal Voltage 25.6V';
+  assert.equal(pageNamesModel('2.5kwh Itel Battery 24volts', page), true);
+  assert.equal(pageNamesModel('2.5kwh Itel Battery 24volts', 'Nominal Energy 5.12kWh'), false);
+  assert.equal(pageNamesModel('48V Felicity Battery', 'Nominal Energy 48kWh'), false);
 });
 
 test('a specification table, a definition list and a label pair all read', () => {
@@ -152,6 +161,14 @@ test('a text line keeps one value and a table of models is left out', () => {
     'Max parallel quantity 4',
   ].join('\n');
   assert.deepEqual(parseSpecLines(text), { 'Nominal Voltage': '48 V' });
+});
+
+test('a sentence of the manual is not a specification', () => {
+  const text = [
+    'This limited warranty covers the itel Rechargeable Li-ion Battery models: IPW-51100',
+    'Nominal Capacity 100Ah',
+  ].join('\n');
+  assert.deepEqual(parseSpecLines(text), { 'Nominal Capacity': '100Ah' });
 });
 
 test('a document that names the brand, the model and a wanted field is read', () => {
