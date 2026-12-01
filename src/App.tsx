@@ -65,6 +65,7 @@ import {
   ProductType,
   Powerstation,
   ProfitMargins,
+  MarginCategory,
   PDFSettings,
   WiringItem,
   WiringCategory,
@@ -72,7 +73,7 @@ import {
   ChargeController,
   DeviceSpecs
 } from "./types";
-import { buildCombinations, calculateUserNeeds, estimateBundleSplit } from "./utils/solarCalculator";
+import { buildCombinations, calculateUserNeeds, estimateBundleSplit, marginFor } from "./utils/solarCalculator";
 import { productHardware, isAllInOneProduct } from "./utils/productHardware";
 import { INVERTERS as DEFAULT_INVERTERS, PANELS as DEFAULT_PANELS, BATTERIES as DEFAULT_BATTERIES, POWERSTATIONS, CHARGE_CONTROLLERS, WIRING as DEFAULT_WIRING, WIRING_CATEGORY_LABELS, WIRING_SPEC_FIELDS, WIRING_OPTIONAL_BY_DEFAULT, PRODUCT_TYPE_FILTERS, INTERNET_DEVICE_CLASSES, INTERNET_DEVICE_CLASS_LABELS } from "./constants";
 import { sizeWiring, normalizeWiringSpecs, specNumber, flattenSpec, PV_ONLY_CATEGORIES } from "./utils/wiringSizer";
@@ -223,6 +224,8 @@ type ProductDraft = {
   price: string;
   product_type: ProductType;
   kit_type: "solar" | "internet" | "powerstation";
+  /** The margin this product takes. */
+  margin_category: MarginCategory;
   tags: string;
   shape: "single" | "setup" | "kit";
   single_role: "inverter" | "battery" | "panel" | "chargeController" | "accessory";
@@ -260,6 +263,15 @@ const PRODUCT_SHAPE_ROLES: Record<ProductDraft["shape"], ProductDraft["single_ro
 };
 
 /** A blank product draft. */
+/** The margin a product or a wiring line can take. */
+const MARGIN_CATEGORY_OPTIONS: { value: MarginCategory; label: string }[] = [
+  { value: "product", label: "Product" },
+  { value: "inverter", label: "Inverter" },
+  { value: "panel", label: "Panel" },
+  { value: "battery", label: "Battery" },
+  { value: "powerstation", label: "Powerstation" },
+];
+
 const emptyProductDraft = (): ProductDraft => ({
   mode: "manual",
   id: Math.random().toString(36).substr(2, 9),
@@ -268,6 +280,7 @@ const emptyProductDraft = (): ProductDraft => ({
   price: "",
   product_type: "system",
   kit_type: "solar",
+  margin_category: "product",
   tags: "",
   shape: "kit",
   single_role: "inverter",
@@ -1876,6 +1889,7 @@ export default function App() {
       price: String(product.price || ""),
       product_type: product.product_type,
       kit_type: cd?.kit_type ?? "solar",
+      margin_category: product.margin_category ?? "product",
       tags: (product.tags ?? []).join(", "),
       shape,
       single_role: singleRole,
@@ -2071,6 +2085,7 @@ export default function App() {
       tags,
       price: price || combination_data?.total_price || 0,
       product_type: draft.product_type,
+      margin_category: draft.margin_category,
     };
 
     try {
@@ -3876,7 +3891,8 @@ const calculateWirePrice = (item: WiringItem): number => {
   const overrideLength = item.length_override || specLength;
   // Price scales with length ratio
   const lengthMultiplier = overrideLength > 0 ? overrideLength / specLength : 1;
-  return Math.round(item.price * qty * lengthMultiplier * (1 + margins.product / 100));
+  // Each wiring line takes the margin it names.
+  return Math.round(item.price * qty * lengthMultiplier * (1 + marginFor(margins, item.margin_category) / 100));
 };
 
 const liveWiringPrice = liveSizing
@@ -5264,6 +5280,7 @@ const liveWiringPrice = liveSizing
                     <li>Wiring prices on every calculated system, in the results list, the details modal and the PDF quote.</li>
                   </ul>
                   <p className="mt-1 italic">The inverter, panel, battery and powerstation margins apply only to those single hardware parts. They are not used for catalog products or wiring.</p>
+                  <p className="mt-1">A catalog product or a wiring line can name another margin category in its own editor. That category then applies to the headline price of the product and to its itemized parts, or to that one wiring line.</p>
                 </div>
                 
                 {/* PDF Customization Panel */}
@@ -7000,6 +7017,21 @@ const liveWiringPrice = liveSizing
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
+                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Margin Category</label>
+                    <select
+                      name="margin_category"
+                      value={productDraft.margin_category}
+                      onChange={(e) => setProductDraft({ ...productDraft, margin_category: e.target.value as MarginCategory })}
+                      className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"
+                    >
+                      {MARGIN_CATEGORY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
                     <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Kit Type</label>
                     <select
                       name="kit_type"
@@ -7453,6 +7485,7 @@ const liveWiringPrice = liveSizing
                       description: commonData.description,
                       price: commonData.price,
                       specs: mergedSpecs,
+                      margin_category: (fd.get("margin_category") as MarginCategory) || "product",
                       ...(qtyValue && { qty: Number(qtyValue) }),
                       ...(lengthValue && { length_override: Number(lengthValue) }),
                     };
@@ -7592,6 +7625,14 @@ const liveWiringPrice = liveSizing
                               <select name="wiring_type" defaultValue={currentItem?.type || (WIRING_OPTIONAL_BY_DEFAULT.includes(currentItem?.category || wiringCategoryForAdd) ? "nice-to-have" : "mandatory")} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl">
                                 <option value="mandatory">Required</option>
                                 <option value="nice-to-have">Optional</option>
+                              </select>
+                            </div>
+                            <div className="col-span-2">
+                              <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Margin Category</label>
+                              <select name="margin_category" defaultValue={currentItem?.margin_category || "product"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl">
+                                {MARGIN_CATEGORY_OPTIONS.map((option) => (
+                                  <option key={option.value} value={option.value}>{option.label}</option>
+                                ))}
                               </select>
                             </div>
                           </>

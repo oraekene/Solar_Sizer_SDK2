@@ -1,4 +1,4 @@
-import { Battery, DeviceCategory, Inverter, Panel, Powerstation, ChargeController, Region, WiringItem, WiringCategory } from "./types";
+import type { Battery, DeviceCategory, Inverter, Panel, Powerstation, ChargeController, Region, WiringItem, WiringCategory } from "./types";
 
 export const LOCATION_PSH: Record<Region, number> = {
   SE_SS: 2.2,

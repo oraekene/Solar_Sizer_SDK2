@@ -1,7 +1,16 @@
-import { BATTERIES, INVERTERS, LOCATION_PSH, PANELS, SURGE_MULTIPLIERS, IRRADIANCE_PROFILES, WIRING as DEFAULT_WIRING } from "../constants";
-import { Device, LoadAnalysis, Region, SystemCombination, Inverter, Panel, Battery, BatteryPreference, Product, Powerstation, ChargeController, ProfitMargins, KitComponentSpec, WiringItem } from "../types";
-import { sizeWiring } from "./wiringSizer";
-import { productHardware, isAllInOneProduct } from "./productHardware";
+import { BATTERIES, INVERTERS, LOCATION_PSH, PANELS, SURGE_MULTIPLIERS, IRRADIANCE_PROFILES, WIRING as DEFAULT_WIRING } from "../constants.ts";
+import type { Device, LoadAnalysis, Region, SystemCombination, Inverter, Panel, Battery, BatteryPreference, Product, Powerstation, ChargeController, ProfitMargins, MarginCategory, KitComponentSpec, WiringItem } from "../types.ts";
+import { sizeWiring } from "./wiringSizer.ts";
+import { productHardware, isAllInOneProduct } from "./productHardware.ts";
+
+/**
+ * The margin a line of the quote takes. A product or a wiring line names its
+ * own category, and a line with no category takes the product margin.
+ */
+export function marginFor(margins: ProfitMargins, category?: MarginCategory): number {
+  if (!category) return margins.product ?? 0;
+  return margins[category] ?? margins.product ?? 0;
+}
 
 export function calculateUserNeeds(devices: Device[]): LoadAnalysis {
   const hourlyConsumption: Record<number, number> = {};
@@ -433,15 +442,18 @@ export function buildCombinations(
 
     prodLog.push(`Status: ${status}.`);
 
-    const totalPrice = applyMargin(prod.price, margins.product);
+    // The product names the margin it takes, and the same margin goes on its
+    // itemized parts so the parts still add up to the headline.
+    const productMargin = marginFor(margins, prod.margin_category);
+    const totalPrice = applyMargin(prod.price, productMargin);
 
     validSystems.push({
       inverter: data.inverter,
-      inverter_price: applyMargin(data.inverter_price || 0, margins.product),
+      inverter_price: applyMargin(data.inverter_price || 0, productMargin),
       battery_config: data.battery_config,
-      battery_price: applyMargin(data.battery_price || 0, margins.product),
+      battery_price: applyMargin(data.battery_price || 0, productMargin),
       panel_config: data.panel_config,
-      panel_price: applyMargin(data.panel_price || 0, margins.product),
+      panel_price: applyMargin(data.panel_price || 0, productMargin),
       array_size_w: panW,
       battery_total_wh: batWh,
       total_price: totalPrice,
@@ -785,8 +797,12 @@ export function buildCombinations(
     );
 
     const wiringItems = safeHardware.wiring.filter((w) => sizing.includeIds.has(w.id));
+    // Each wiring line takes the margin it names.
     const wiringPrice = Math.round(
-      wiringItems.reduce((sum, w) => sum + w.price, 0) * (1 + margins.product / 100)
+      wiringItems.reduce(
+        (sum, w) => sum + w.price * (1 + marginFor(margins, w.margin_category) / 100),
+        0
+      )
     );
 
     validSystems[index] = {

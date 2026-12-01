@@ -124,6 +124,8 @@ export interface WiringItem {
   qty?: number;
   /** Override length in meters for cables (affects price proportionally). */
   length_override?: number;
+  /** The margin this line takes. Default is the product margin. */
+  margin_category?: MarginCategory;
   /** Specs may be nested objects; flattenSpec renders them as display strings. */
   specs: Record<string, unknown>;
 }
@@ -257,6 +259,8 @@ export interface Product {
   product_type: ProductType;
   kit_type?: 'solar' | 'internet' | 'powerstation';
   component_specs?: KitComponentSpec[];
+  /** The margin this product takes. Default is the product margin. */
+  margin_category?: MarginCategory;
 }
 
 export type InternetDeviceClass =
@@ -294,6 +298,9 @@ export interface MasterDevice {
   specs?: DeviceSpecs;
   tags: string[];
 }
+
+/** The margin a line of the quote takes. */
+export type MarginCategory = 'inverter' | 'panel' | 'battery' | 'powerstation' | 'product';
 
 export interface ProfitMargins {
   inverter: number;
