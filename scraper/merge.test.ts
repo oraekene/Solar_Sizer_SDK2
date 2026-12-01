@@ -318,6 +318,69 @@ test('a battery whose specs agree with its name carries no clash flag', () => {
   );
 });
 
+test('a stored merge decision keeps two ids one candidate on the next run', () => {
+  // The identity rules leave two ids for one product, and a semantic merge
+  // folded one into the other. The plan travels with every later run, so the
+  // product stays one candidate instead of splitting again.
+  const panel = (overrides = {}) => ({
+    id: 'jiji:1',
+    source_site: 'jiji',
+    source_url: 'https://jiji/1',
+    price: 100_000,
+    status: 'qualified',
+    in_stock: 'true',
+    trust_tier: 'verified',
+    seller_id: 'jiji:seller:a',
+    unit_basis: 'piece',
+    unit_quantity: null,
+    condition: 'new',
+    stated_specs: {
+      name: '9Solar 550W Half Cut',
+      brand: '9Solar',
+      watts: 550,
+      voc: 49.9,
+      isc: 14,
+    },
+    last_checked: '2026-11-13T02:00:00.000Z',
+    ...overrides,
+  });
+
+  // The model words differ, so the identity rules keep two ids for what a
+  // human calls one panel.
+  const first = panel({
+    id: 'jiji:one',
+    stated_specs: { ...panel().stated_specs, name: '9Solar 550W Half Cut' },
+  });
+  const second = panel({
+    id: 'jiji:two',
+    stated_specs: { ...panel().stated_specs, name: '9Solar 550W Half Cell' },
+  });
+
+  const withoutPlan = proposeCandidates([first, second], { aliases: {}, hardware: [] });
+  assert.equal(withoutPlan.proposals.length, 2);
+
+  // The plan names the group key, the same string the merge groups by, so the
+  // second group takes the first group's key.
+  const groupKeyOf = (name: string) => {
+    const specs = { ...panel().stated_specs, name };
+    const identity = identityOf('panel', specs, name, aliases);
+    return `${identity.family_key}|${identity.model ?? '*'}`;
+  };
+  const plan = new Map([
+    [groupKeyOf('9Solar 550W Half Cell'), groupKeyOf('9Solar 550W Half Cut')],
+  ]);
+  const withPlan = proposeCandidates([first, second], {
+    aliases: {},
+    hardware: [],
+    merges: plan,
+  });
+  assert.equal(withPlan.proposals.length, 1);
+  assert.ok(
+    withPlan.proposals[0].offer_ids.length === 2,
+    'both offers belong to the one candidate',
+  );
+});
+
 test('two ads with the same seller, price and image count once', () => {
   const offers = [
     panel({ id: 'a', seller_id: 'seller-1', price: 100_000, image_hash: 'photo-1' }),

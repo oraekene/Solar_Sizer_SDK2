@@ -142,6 +142,32 @@ export class WorkerClient {
     return response.superseded ?? 0;
   }
 
+  /** The merge decisions stored on the Worker, so a run keeps them. */
+  async mergeDecisions(): Promise<Map<string, string>> {
+    try {
+      const response = (await this.request('/api/scraper/dedupe')) as {
+        merges?: Record<string, string>;
+      };
+      return new Map(Object.entries(response.merges ?? {}));
+    } catch {
+      // A Worker with no decisions, or one that does not know the route, keeps
+      // the identity rules exactly as they are.
+      return new Map<string, string>();
+    }
+  }
+
+  /** Writes the decisions the host model made, so the next run keeps them. */
+  async saveMergeDecisions(
+    decisions: Array<{ loser_key: string; survivor_key: string; confidence: number; reason: string }>,
+  ): Promise<number> {
+    if (decisions.length === 0) return 0;
+    const response = (await this.request('/api/scraper/dedupe', {
+      method: 'POST',
+      body: JSON.stringify({ decisions }),
+    })) as { stored?: number };
+    return response.stored ?? 0;
+  }
+
   async listCandidates(limit = 2000): Promise<WorkerCandidateRow[]> {
     return (await this.request(`/api/scraper/candidates?limit=${limit}`)) as WorkerCandidateRow[];
   }

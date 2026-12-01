@@ -511,6 +511,24 @@ The task starts `start-drainer-hidden.vbs`, which waits for `run-drainer.ps1`, w
 
 The fetch is bounded by `GIT_HTTP_LOW_SPEED_LIMIT` and `GIT_HTTP_LOW_SPEED_TIME`, so a connection that stops delivering bytes is abandoned after 30 seconds instead of holding the wrapper, and it is retried three times. The wrapper also names `utf8` on every write, because Windows PowerShell 5.1 writes UTF-16LE through a redirection and ANSI through `Add-Content`, which left half the log unreadable. Every drainer line carries an ISO timestamp, and a message longer than 200 characters is shortened, because the gateway returns a long error body.
 
+### The semantic duplicate merge
+
+The identity rules split one product into two ids whenever the model words differ, and a marketplace title spells the same words many ways, so the pool holds clusters of ids a human would call one product. The merge is decided by the model on this machine's gateway, the same gateway the enrichment drainer uses, and the decision is stored so every later run keeps it.
+
+```
+npm run scraper:dedupe
+```
+
+The runner reads the offer pool, groups the ids that share a brand and a family and differ only in the model words, and asks the model one question per member against the cluster reference, which carries brand, model words, title, volts, amp-hours and kilowatt-hours. A member joins the reference when the model says it is the same product and is confident, and the default confidence floor is 0.7. A refusal or a low confidence leaves the cluster exactly where the identity rules put it, which is what the design asks for: a weaker match is flagged, never merged on its own.
+
+The job runs on the host and not on GitHub Actions, because the gateway that answers the question listens on the loopback interface and holds the unified key. It keeps one request per second, and `DEDUPE_MEMBERS` caps the members one run may ask about, which defaults to 40. The decisions are written to the `dedupe_merges` table through `POST /api/scraper/dedupe`, and every sweep and discovery reads them before the pool is grouped, so a merge survives a run.
+
+```powershell
+Get-ScheduledTask -TaskName "Solar Sizer Dedupe"
+Start-ScheduledTask -TaskName "Solar Sizer Dedupe"
+Get-Content "C:\Users\rotim\.local\solar-sizer-scraper\dedupe.log" -Tail 20
+```
+
 ### The image hash and the thumbnail
 
 Each drained image also gives the Worker a difference hash and a small JPEG thumbnail. The Worker stores them in `image_phash` and `image_thumb`. The hash lets the merge rules collapse a re-encoded copy of one photo, and the thumbnail lets the review screen show a picture of the offer. The merge collapses a copy only for the same seller on the same site, because two sellers often reuse a manufacturer photo.

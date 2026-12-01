@@ -132,6 +132,8 @@ export type RebuildResult = {
   published: number;
   /** Rows that left the queue because a newer candidate replaced them. */
   superseded: number;
+  /** Merge decisions this run honoured. */
+  merges_kept: number;
   proposals: Proposal[];
   excluded: Array<{ offer_id: string; reason_code: string }>;
   cross_posts: CrossPost[];
@@ -204,12 +206,16 @@ export async function rebuildAndPublish(
 ): Promise<RebuildResult> {
   const hardware = await client.listHardware();
   const thresholds = await client.thresholds();
+  // The semantic merge decisions are read before the pool is grouped, so a
+  // cluster the host model folded stays one candidate on every run.
+  const merges = await client.mergeDecisions();
   const convertedPool = options.pool.map((offer) => applyFxRate(offer, options.fx));
   const convertedChanged = options.changed.map((offer) => applyFxRate(offer, options.fx));
   const { proposals, excluded, cross_posts } = proposeCandidates(convertedPool.map(toMergeOffer), {
     aliases: options.aliases,
     hardware,
     thresholds,
+    merges,
   });
   const crossPostSignals = applyCrossPostSignals(convertedPool, cross_posts);
   const finalPool = crossPostSignals.pool;
@@ -355,6 +361,7 @@ export async function rebuildAndPublish(
     candidates: proposals.length,
     published,
     superseded,
+    merges_kept: merges.size,
     proposals,
     excluded,
     cross_posts,

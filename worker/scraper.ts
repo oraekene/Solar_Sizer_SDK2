@@ -653,6 +653,62 @@ export async function handleScraperRoute(
     return json({ success: true, purged: result.meta?.changes ?? 0 });
   }
 
+  // The semantic merge decisions. The runner reads them so the merge keeps a
+  // decision across runs, and writes them after the host model decides a
+  // cluster. A decision that is not named keeps its own id, so a cluster the
+  // model refused stays flagged.
+  if (pathname === '/api/scraper/dedupe' && method === 'GET') {
+    const rows = await env.DB
+      .prepare('SELECT loser_key, survivor_key, confidence, reason FROM dedupe_merges')
+      .all<{ loser_key: string; survivor_key: string; confidence: number; reason: string }>();
+    return json({
+      merges: Object.fromEntries(
+        (rows.results ?? []).map((row) => [row.loser_key, row.survivor_key]),
+      ),
+      detail: (rows.results ?? []).map((row) => ({
+        loser_key: row.loser_key,
+        survivor_key: row.survivor_key,
+        confidence: row.confidence,
+        reason: row.reason,
+      })),
+    });
+  }
+
+  if (pathname === '/api/scraper/dedupe' && method === 'POST') {
+    const body = await readBody(request);
+    const raw = Array.isArray(body.decisions) ? body.decisions : [];
+    const decisions = raw
+      .map((entry) => {
+        const item = entry as Record<string, unknown>;
+        return {
+          loser_key: text(item.loser_key),
+          survivor_key: text(item.survivor_key),
+          confidence: number(item.confidence) ?? 0,
+          reason: text(item.reason),
+        };
+      })
+      .filter((entry) => entry.loser_key && entry.survivor_key && entry.loser_key !== entry.survivor_key);
+    if (decisions.length === 0) return badRequest('No merge decisions in the request.');
+    if (decisions.length > 100) return badRequest('A dedupe request can hold at most 100 decisions.');
+
+    // A row a human already refused is never overwritten by the model.
+    const statements = decisions.map((entry) =>
+      env.DB
+        .prepare(
+          `INSERT INTO dedupe_merges (loser_key, survivor_key, confidence, reason, decided_at)
+           VALUES (?, ?, ?, ?, datetime('now'))
+           ON CONFLICT(loser_key) DO UPDATE SET
+             survivor_key = excluded.survivor_key,
+             confidence = excluded.confidence,
+             reason = excluded.reason,
+             decided_at = excluded.decided_at`,
+        )
+        .bind(entry.loser_key, entry.survivor_key, entry.confidence, entry.reason),
+    );
+    await env.DB.batch(statements);
+    return json({ success: true, stored: decisions.length });
+  }
+
   // The trust and review numbers live in the settings table, so the owner can
   // change them without a deploy.
   if (pathname === '/api/scraper/thresholds' && method === 'GET') {

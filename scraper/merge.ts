@@ -3,6 +3,8 @@
 // See docs/scraper-design.md sections 2.4, 3.3 and 6.
 
 import { canonicalId, compareIdentity, identityFromHardwareData, identityOf } from './identity.ts';
+import { survivorKey } from './dedupe.ts';
+import type { MergePlan } from './dedupe.ts';
 import type { AliasTable, Identity, ProductType } from './identity.ts';
 import {
   DEFAULT_THRESHOLDS,
@@ -297,9 +299,16 @@ function peerTable(offers: MergeOffer[]): Map<string, PanelPeers> {
 
 export function proposeCandidates(
   offers: MergeOffer[],
-  options: { aliases: AliasTable; hardware: HardwareRow[]; thresholds?: Thresholds },
+  options: {
+    aliases: AliasTable;
+    hardware: HardwareRow[];
+    thresholds?: Thresholds;
+    /** The ids a semantic merge already folded, so the merge is kept. */
+    merges?: MergePlan;
+  },
 ): MergeResult {
   const thresholds = options.thresholds ?? DEFAULT_THRESHOLDS;
+  const merges = options.merges ?? new Map<string, string>();
   const excluded: Array<{ offer_id: string; reason_code: string }> = [];
   const crossPosts: CrossPost[] = [];
   const proposals: Proposal[] = [];
@@ -312,7 +321,11 @@ export function proposeCandidates(
     const productType = productTypeOf(offer.stated_specs);
     if (!productType) continue;
     const identity = identityOf(productType, offer.stated_specs, offer.stated_specs.name as string | undefined, options.aliases);
-    const groupKey = `${identity.family_key}|${identity.model ?? '*'}`;
+    // A member a semantic merge already folded takes the survivor's key, so
+    // the two ids stay one candidate on every run and not only the run that
+    // decided it.
+    const ownKey = `${identity.family_key}|${identity.model ?? '*'}`;
+    const groupKey = merges.size > 0 ? survivorKey(ownKey, merges) : ownKey;
     const existing = groups.get(groupKey);
     if (existing) existing.offers.push(offer);
     else groups.set(groupKey, { identity, offers: [offer] });
