@@ -242,6 +242,82 @@ test('a weaker match with a catalogue row waits for a human', () => {
   assert.ok(proposals[0].risk_flags.includes('possible duplicate of p-9'));
 });
 
+test('a battery whose specs contradict its name is held for a human', () => {
+  // The title states 7.5 kWh at 48 V, which is about 156 Ah, and the fields
+  // carry 48 Ah. The row must not publish a number that cannot be right.
+  const battery = (overrides = {}) => ({
+    id: 'jiji:1',
+    source_site: 'jiji',
+    source_url: 'https://jiji/1',
+    price: 1_250_000,
+    status: 'qualified',
+    in_stock: 'true',
+    trust_tier: 'verified',
+    seller_id: 'jiji:seller:a',
+    unit_basis: 'piece',
+    unit_quantity: null,
+    condition: 'new',
+    stated_specs: {
+      name: 'Cworth Lithium Ion Battery 7.5kwh 48volt',
+      brand: 'Cworth',
+      voltage_v: 48,
+      capacity_ah: 48,
+      battery_type: 'lithium',
+      max_parallel_strings: 4,
+      min_c_rate: 0.5,
+    },
+    last_checked: '2026-11-13T02:00:00.000Z',
+    ...overrides,
+  });
+
+  const { proposals, excluded } = proposeCandidates([battery()], {
+    aliases: {},
+    hardware: [],
+  });
+  assert.deepEqual(excluded, []);
+  const proposal = proposals[0];
+  const flags = proposal.risk_flags ?? [];
+  const clash = flags.find((flag) => flag.startsWith('specs disagree with the name'));
+  assert.ok(clash, 'the disagreement is named');
+  assert.match(clash, /48V x 48Ah is 2\.30kWh, the name says 48V 7\.5kWh/);
+  assert.equal(proposal.status, 'pending_review');
+});
+
+test('a battery whose specs agree with its name carries no clash flag', () => {
+  // 48 V at 156 Ah is 7.5 kWh, so the name and the fields agree.
+  const battery = (overrides = {}) => ({
+    id: 'jiji:2',
+    source_site: 'jiji',
+    source_url: 'https://jiji/2',
+    price: 1_250_000,
+    status: 'qualified',
+    in_stock: 'true',
+    trust_tier: 'verified',
+    seller_id: 'jiji:seller:b',
+    unit_basis: 'piece',
+    unit_quantity: null,
+    condition: 'new',
+    stated_specs: {
+      name: 'Cworth Lithium Ion Battery 7.5kwh 48volt',
+      brand: 'Cworth',
+      voltage_v: 48,
+      capacity_ah: 156,
+      battery_type: 'lithium',
+      max_parallel_strings: 4,
+      min_c_rate: 0.5,
+    },
+    last_checked: '2026-11-13T02:00:00.000Z',
+    ...overrides,
+  });
+
+  const { proposals } = proposeCandidates([battery()], { aliases: {}, hardware: [] });
+  const flags = proposals[0].risk_flags ?? [];
+  assert.ok(
+    !flags.some((flag) => flag.startsWith('specs disagree with the name')),
+    'a consistent battery carries no clash flag',
+  );
+});
+
 test('two ads with the same seller, price and image count once', () => {
   const offers = [
     panel({ id: 'a', seller_id: 'seller-1', price: 100_000, image_hash: 'photo-1' }),

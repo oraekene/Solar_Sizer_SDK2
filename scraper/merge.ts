@@ -107,6 +107,26 @@ const productTypeOf = (specs: Record<string, unknown>): ProductType | null => {
 const PANEL_FIELDS = ['watts', 'voc', 'isc'] as const;
 const BATTERY_FIELDS = ['voltage_v', 'capacity_ah', 'battery_type', 'max_parallel_strings', 'min_c_rate'] as const;
 
+// The energy a battery name states, together with the voltage it states. A
+// Nigerian marketplace title carries "7.5kwh 48volt" far more reliably than the
+// seller's amp-hour figure, because the kilowatt-hour number is the one the
+// buyer quotes and the amp-hour number is the one sellers mistype by three
+// orders of magnitude.
+const NAME_KWH = /(\d+(?:\.\d+)?)\s*k\s*wh/i;
+const NAME_VOLT = /(\d+(?:\.\d+)?)\s*v(?:olts?)?(?![a-z0-9])/i;
+
+function nameEnergy(name: string | undefined): { kwh: number; volts: number } | null {
+  if (!name) return null;
+  const kwh = NAME_KWH.exec(name);
+  const volts = NAME_VOLT.exec(name);
+  if (!kwh || !volts) return null;
+  const kwhValue = Number(kwh[1]);
+  const voltValue = Number(volts[1]);
+  if (!Number.isFinite(kwhValue) || !Number.isFinite(voltValue)) return null;
+  if (kwhValue <= 0 || voltValue <= 0) return null;
+  return { kwh: kwhValue, volts: voltValue };
+}
+
 function sourceForField(offer: MergeOffer, field: string): string | undefined {
   const fieldSources = offer.trading_signals?.spec_sources;
   if (fieldSources && typeof fieldSources === 'object') {
@@ -411,6 +431,23 @@ export function proposeCandidates(
         proposedData.voltage = proposedData.voltage_v;
         delete proposedData.voltage_v;
       }
+
+      // The name and the number fields must describe the same battery. When the
+      // name states an energy and the fields state a different one, the row is
+      // held for a human instead of publishing a number that cannot be right.
+      const stated = nameEnergy(name);
+      const voltage = proposedData.voltage;
+      const capacity = proposedData.capacity_ah;
+      if (stated && typeof voltage === 'number' && typeof capacity === 'number' && voltage > 0) {
+        const voltsAgree = Math.abs(voltage - stated.volts) <= Math.max(1, stated.volts * 0.05);
+        const impliedKwh = (voltage * capacity) / 1000;
+        const energyAgrees = Math.abs(impliedKwh - stated.kwh) <= Math.max(0.2, stated.kwh * 0.1);
+        if (!voltsAgree || !energyAgrees) {
+          riskFlags.push(
+            `specs disagree with the name: ${voltage}V x ${capacity}Ah is ${impliedKwh.toFixed(2)}kWh, the name says ${stated.volts}V ${stated.kwh}kWh`,
+          );
+        }
+      }
     }
 
     const canonical = canonicalId(group.identity);
@@ -454,7 +491,8 @@ export function proposeCandidates(
         (flag) =>
           flag.startsWith('missing ') ||
           flag.startsWith('sellers disagree') ||
-          flag.startsWith('image-enriched '),
+          flag.startsWith('image-enriched ') ||
+          flag.startsWith('specs disagree with the name'),
       )
     ) {
       status = 'pending_review';
