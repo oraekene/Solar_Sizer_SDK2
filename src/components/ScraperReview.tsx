@@ -423,7 +423,18 @@ export default function ScraperReview({
                       </td>
                       <td className="p-3 text-stone-600">{specLine(candidate.proposed_data)}</td>
                       <td className="p-3 font-bold">{naira(candidate.proposed_price)}</td>
-                      <td className="p-3 text-stone-600">{sources.join(', ') || '-'}</td>
+                      <td className="p-3 text-stone-600">
+                        {/* The count comes first, because a single site is the
+                            common case and the reader is looking for how many
+                            sellers back the price, not which site it is. */}
+                        <span className="font-bold text-stone-800">{sources.length || '-'}</span>
+                        {sources.length > 1 && (
+                          <span className="block text-xs text-stone-500">{sources.join(', ')}</span>
+                        )}
+                        {sources.length === 1 && (
+                          <span className="block text-xs text-stone-500">{sources[0]}</span>
+                        )}
+                      </td>
                       <td className="p-3 text-stone-600">{ago(candidate.updated_at)}</td>
                       <td className="p-3">
                         <div className="flex flex-wrap gap-1">
