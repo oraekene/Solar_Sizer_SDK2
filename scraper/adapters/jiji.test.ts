@@ -106,6 +106,54 @@ test('a battery offer carries the stated capacity and the title voltage', () => 
   assert.equal(offer.stated_specs.voltage_v, 358.4);
 });
 
+test('a page amp-hour figure that contradicts the energy is taken from the energy', () => {
+  const facts = parseProductPage(fixture('jiji-product.html'));
+  assert.ok(facts);
+
+  const offer = buildOffer(
+    {
+      ...facts,
+      title: 'Rester 10kWh 48V Lithium Inverter Battery',
+      attributes: {
+        Brand: 'Rester',
+        'Battery Capacity': '10000aH',
+        'Total Battery Energy': '10kWh',
+        'Battery Voltage': '48V',
+      },
+    },
+    PRODUCT_URL,
+    'ppuROpVFZoKGLh3kiYDoRJIx',
+    '2026-11-14T02:00:00.000Z',
+  );
+
+  assert.equal(offer.stated_specs.capacity_ah, 208);
+  assert.equal(offer.stated_specs.capacity_kwh, 10);
+});
+
+test('a page energy that contradicts the title is not taken over the title', () => {
+  const facts = parseProductPage(fixture('jiji-product.html'));
+  assert.ok(facts);
+
+  const offer = buildOffer(
+    {
+      ...facts,
+      title: '10.24kwh 48v Felicity Lithium Battery',
+      attributes: {
+        Brand: 'Felicitysolar',
+        'Battery Capacity': '200aH',
+        'Total Battery Energy': '1024kWh',
+        'Battery Voltage': '48V',
+      },
+    },
+    PRODUCT_URL,
+    'ppuROpVFZoKGLh3kiYDoRJIx',
+    '2026-11-14T02:00:00.000Z',
+  );
+
+  assert.equal(offer.stated_specs.capacity_kwh, 10.24);
+  assert.equal(offer.stated_specs.capacity_ah, 200);
+});
+
 test('a used listing is archived with its label', () => {
   const facts = parseProductPage(fixture('jiji-product.html'));
   assert.ok(facts);

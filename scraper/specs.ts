@@ -74,6 +74,76 @@ export function isSpecLabel(label: string): boolean {
   return RULES.some((rule) => rule.label.test(label));
 }
 
+// The energy of a battery is the voltage times the rating divided by a
+// thousand. Sellers write the two numbers into each other, so a rating such
+// as "10000aH" on a 10 kWh battery is the energy with the wrong unit. No
+// marketplace battery carries more than a hundred kilowatt-hours, and no
+// seller lists a battery above two thousand amp-hours.
+const MAX_ENERGY_KWH = 100;
+const MAX_RATING_AH = 2000;
+
+// A rating that is more than double or less than half of what the energy and
+// the voltage say is not a rating. The window is wide because a seller rounds
+// the energy, such as "2kWh" for a 2.56 kWh pack.
+const CAPACITY_FACTOR = 2;
+
+export function capacityAgrees(
+  capacityAh: number,
+  capacityKwh: number | undefined,
+  voltageV: number | undefined,
+): boolean {
+  if (!Number.isFinite(capacityAh) || capacityAh <= 0) return false;
+  if (capacityAh > MAX_RATING_AH) return false;
+  if (capacityKwh === undefined || voltageV === undefined || voltageV <= 0) return true;
+  const expected = (capacityKwh * 1000) / voltageV;
+  if (!Number.isFinite(expected) || expected <= 0) return true;
+  return capacityAh >= expected / CAPACITY_FACTOR && capacityAh <= expected * CAPACITY_FACTOR;
+}
+
+// Brings the energy and the rating of a battery into agreement. The energy
+// that no battery carries is dropped first, because that field holds the
+// seller's typo most often. A rating that cannot be right is then taken from
+// the energy and the voltage, because that arithmetic is not a guess, and it
+// is dropped when those two numbers are missing.
+export function reconcileCapacity(specs: SpecMap): void {
+  const ah = typeof specs.capacity_ah === 'number' ? specs.capacity_ah : undefined;
+  const kwh = typeof specs.capacity_kwh === 'number' ? specs.capacity_kwh : undefined;
+  const volts = typeof specs.voltage_v === 'number' ? specs.voltage_v : undefined;
+  const usableVolts = volts !== undefined && volts > 0 ? volts : undefined;
+
+  // The rating of the energy, and the energy of the rating.
+  const impliedAh = usableVolts !== undefined && kwh !== undefined ? (kwh * 1000) / usableVolts : undefined;
+  const impliedKwh = usableVolts !== undefined && ah !== undefined ? (usableVolts * ah) / 1000 : undefined;
+
+  // An energy that no marketplace battery carries is the seller's typo, and
+  // the rating beside it is the number that is right.
+  if (
+    kwh !== undefined &&
+    kwh > MAX_ENERGY_KWH &&
+    ah !== undefined &&
+    ah <= MAX_RATING_AH &&
+    impliedKwh !== undefined &&
+    impliedKwh > 0 &&
+    Math.abs(impliedKwh - kwh) > impliedKwh * 0.2
+  ) {
+    delete specs.capacity_kwh;
+    return;
+  }
+
+  // A rating that cannot be right is taken from the energy and the voltage.
+  if (ah !== undefined && !capacityAgrees(ah, kwh, usableVolts)) {
+    if (impliedAh !== undefined && impliedAh > 0 && impliedAh <= MAX_RATING_AH) specs.capacity_ah = Math.round(impliedAh);
+    else delete specs.capacity_ah;
+    return;
+  }
+
+  // A missing rating follows from the energy and the voltage.
+  if (ah === undefined) {
+    if (impliedAh !== undefined && impliedAh > 0 && impliedAh <= MAX_RATING_AH) specs.capacity_ah = Math.round(impliedAh);
+    else if (kwh !== undefined && kwh > MAX_ENERGY_KWH) delete specs.capacity_kwh;
+  }
+}
+
 export function normalizeSpecs(pairs: Record<string, string>): SpecMap {
   const specs: SpecMap = {};
 
@@ -82,8 +152,12 @@ export function normalizeSpecs(pairs: Record<string, string>): SpecMap {
     for (const [label, value] of Object.entries(pairs)) {
       if (!rule.label.test(label)) continue;
       const read = rule.read(value);
-      if (read !== null && read !== '') specs[rule.field] = read;
-      break;
+      // A label that holds another unit does not end the search, because a
+      // table may give the energy on one row and the rating on the next.
+      if (read !== null && read !== '') {
+        specs[rule.field] = read;
+        break;
+      }
     }
   }
 
@@ -105,9 +179,7 @@ export function normalizeSpecs(pairs: Record<string, string>): SpecMap {
   // A lithium battery states its energy in kWh. The amp-hour rating follows
   // from the energy and the voltage, so the number is arithmetic on two stated
   // values and not a guess.
-  if (specs.capacity_ah === undefined && typeof specs.capacity_kwh === 'number' && typeof specs.voltage_v === 'number') {
-    specs.capacity_ah = Math.round((specs.capacity_kwh * 1000) / specs.voltage_v);
-  }
+  reconcileCapacity(specs);
 
   return specs;
 }
@@ -175,6 +247,8 @@ export function parseTitleSpecs(title: string): SpecMap {
 
   if (/\bmono(?:crystalline)?\b/i.test(text)) specs.cell_type = 'Mono';
   else if (/\bpoly(?:crystalline)?\b/i.test(text)) specs.cell_type = 'Poly';
+
+  reconcileCapacity(specs);
 
   return specs;
 }

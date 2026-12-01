@@ -12,7 +12,7 @@
 // so a new advert is always on the first pages.
 import { fetchText } from '../http.ts';
 import { collectImageFacts } from '../image.ts';
-import { identitySpecsMissing, parseTitleSpecs, productTypeFromTitle } from '../specs.ts';
+import { identitySpecsMissing, parseTitleSpecs, productTypeFromTitle, reconcileCapacity } from '../specs.ts';
 import type { DiscoveredListing, InStock, PageResult, ScraperOffer, SourceAdapter, TrustTier } from './types.ts';
 import { conditionFromText } from './types.ts';
 
@@ -187,15 +187,44 @@ export function buildOffer(
   now = new Date().toISOString(),
 ): ScraperOffer {
   const title = facts.title ?? '';
-  const specs = parseTitleSpecs(title);
+  const titleSpecs = parseTitleSpecs(title);
+  const specs = { ...titleSpecs };
   const attributes = facts.attributes;
 
-  // The page states the brand and the capacity, so they win over the title.
+  // The title states the energy a buyer quotes, so a page figure that
+  // contradicts the title is a typo and the title keeps the number.
+  const titleAh = typeof titleSpecs.capacity_ah === 'number' ? titleSpecs.capacity_ah : undefined;
+  const titleKwh = typeof titleSpecs.capacity_kwh === 'number' ? titleSpecs.capacity_kwh : undefined;
+  const titleVolts = typeof titleSpecs.voltage_v === 'number' ? titleSpecs.voltage_v : undefined;
+
   if (attributes.Brand) specs.brand = attributes.Brand;
+
   const statedAh = attributes['Battery Capacity']?.match(/([\d]+(?:\.\d+)?)\s*ah/i);
-  if (statedAh) specs.capacity_ah = Number(statedAh[1]);
+  if (statedAh) {
+    const pageAh = Number(statedAh[1]);
+    const implied = titleKwh !== undefined && titleVolts !== undefined ? (titleKwh * 1000) / titleVolts : undefined;
+    if (implied === undefined || (pageAh >= implied / 2 && pageAh <= implied * 2)) specs.capacity_ah = pageAh;
+  }
+
   const statedKwh = attributes['Total Battery Energy']?.match(/([\d]+(?:\.\d+)?)\s*kwh/i);
-  if (statedKwh) specs.capacity_kwh = Number(statedKwh[1]);
+  if (statedKwh) {
+    const pageKwh = Number(statedKwh[1]);
+    const implied = titleAh !== undefined && titleVolts !== undefined ? (titleVolts * titleAh) / 1000 : undefined;
+    const contradictsTitle = titleKwh !== undefined && (pageKwh < titleKwh / 2 || pageKwh > titleKwh * 2);
+    const contradictsRating = implied !== undefined && (pageKwh < implied / 2 || pageKwh > implied * 2);
+    if (!contradictsTitle && !contradictsRating) specs.capacity_kwh = pageKwh;
+  }
+
+  // The title states the voltage of most batteries, so the page only fills the
+  // gap.
+  if (specs.voltage_v === undefined) {
+    const statedVolts = (attributes['Battery Voltage'] ?? attributes['Rated Voltage'])?.match(/([\d]+(?:\.\d+)?)\s*v/i);
+    if (statedVolts) specs.voltage_v = Number(statedVolts[1]);
+  }
+
+  // The page may state an amp-hour figure that contradicts the energy and the
+  // voltage, so the pair is checked again after the page values are in.
+  reconcileCapacity(specs);
 
   const productType = productTypeFromTitle(title);
   const missing = productType ? identitySpecsMissing(productType, specs) : ['watts'];
