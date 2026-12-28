@@ -11,15 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check token access
+      - name: Check oauth token access
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_OAUTH_TEMP: ${{ secrets.CF_OAUTH_TEMP }}
         run: |
           set -euo pipefail
-          echo "Configured account id: ${CLOUDFLARE_ACCOUNT_ID}"
-          curl -sS -w '\naccounts status %{http_code}\n' -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "https://api.cloudflare.com/client/v4/accounts" | head -c 2000
+          curl -sS -w '\nuser status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/user" | head -c 800
           echo ""
-          curl -sS -w '\nnew-account-d1 status %{http_code}\n' -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database" | head -c 2000
+          curl -sS -w '\naccounts status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/accounts" | head -c 1200
           echo ""
-          curl -sS -w '\nnew-account-subdomain status %{http_code}\n' -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/workers/subdomain" | head -c 1000
+          curl -sS -w '\ntokens status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/user/tokens" | head -c 1200
+          echo ""
+          curl -sS -w '\npermission-groups status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/user/tokens/permission_groups" | head -c 2000
