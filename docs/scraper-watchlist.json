@@ -127,13 +127,13 @@
   "brand_paths": {
     "_comment": "Brand filter paths on Jumia, used to find branded panels and batteries that the generic category crawl may rank below the fold. Brands marked priority are the ones matching the manual rows or common in the Nigerian market.",
     "jumia_panels": [
-      { "brand": "Jinko", "path": "/solar-panels/jinko/", "priority": true, "reason": "Manual rows use 9Solar and Kulpower; Jinko is the most listed premium brand in the category." },
       { "brand": "Trina Solar", "path": "/solar-panels/trina-solar/", "priority": true },
-      { "brand": "CanadianSolar", "path": "/solar-panels/canadiansolar/", "priority": true },
       { "brand": "Oraimo", "path": "/solar-panels/oraimo/", "priority": true },
-      { "brand": "Duravolt", "path": "/solar-panels/duravolt/", "priority": true },
-      { "brand": "Qasa", "path": "/solar-panels/qasa/", "priority": false },
-      { "brand": "Sunfit", "path": "/solar-panels/sunfit/", "priority": false }
+      { "brand": "Qasa", "path": "/solar-panels/qasa/", "priority": true },
+      { "brand": "Longi", "path": "/solar-panels/longi/", "priority": true, "reason": "Active panel brand on the Jumia category page on 2026-12-28." },
+      { "brand": "EcoFlow", "path": "/solar-panels/ecoflow/", "priority": false, "reason": "Active panel brand on the Jumia category page on 2026-12-28." },
+      { "brand": "Bluetti", "path": "/solar-panels/brand-bluetti/", "priority": false, "reason": "Active panel brand on the Jumia category page on 2026-12-28." },
+      { "brand": "ColaSolar", "path": "/solar-panels/brand-colasolar/", "priority": false, "reason": "Active panel brand on the Jumia category page on 2026-12-28." }
     ],
     "jumia_batteries": [
       { "brand": "itel Energy", "path": "/solar-battery-chargers-charging-kits/itel-energy/", "priority": true, "reason": "Brand official store with an itel Energy Jumia storefront. Verified tier source." },

@@ -97,6 +97,22 @@ export class WorkerClient {
     }
   }
 
+  /** A stored setting, or null when the Worker has no value for the key. */
+  async getSetting<T = unknown>(key: string): Promise<T | null> {
+    try {
+      return (await this.request(`/api/settings/${encodeURIComponent(key)}`)) as T | null;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveSetting(key: string, value: unknown): Promise<void> {
+    await this.request(`/api/settings/${encodeURIComponent(key)}`, {
+      method: 'POST',
+      body: JSON.stringify({ value }),
+    });
+  }
+
   async listOffers(pageSize = 1000): Promise<WorkerOfferRow[]> {
     const rows: WorkerOfferRow[] = [];
     for (let offset = 0; ; offset += pageSize) {

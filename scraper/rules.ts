@@ -155,6 +155,12 @@ export type Thresholds = {
   unverified_after_days: number;
   /** The Hamming distance at which two image hashes are the same picture. */
   perceptual_hash_distance: number;
+  /** The minimum product rating for an established Jumia seller. */
+  seller_min_rating: number;
+  /** The minimum review count for an established Jumia seller. */
+  seller_min_reviews: number;
+  /** The minimum years on Jiji for an established Jiji seller. */
+  seller_min_years: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -163,6 +169,9 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   not_found_strikes: NOT_FOUND_STRIKES,
   unverified_after_days: UNVERIFIED_AFTER_DAYS,
   perceptual_hash_distance: 8,
+  seller_min_rating: 4,
+  seller_min_reviews: 10,
+  seller_min_years: 2,
 };
 
 /**
@@ -184,6 +193,9 @@ export function readThresholds(value: unknown): Thresholds {
     not_found_strikes: Math.round(pick('not_found_strikes', 1, 20)),
     unverified_after_days: Math.round(pick('unverified_after_days', 1, 365)),
     perceptual_hash_distance: Math.round(pick('perceptual_hash_distance', 0, 32)),
+    seller_min_rating: pick('seller_min_rating', 0, 5),
+    seller_min_reviews: Math.round(pick('seller_min_reviews', 0, 100_000)),
+    seller_min_years: Math.round(pick('seller_min_years', 0, 100)),
   };
 }
 

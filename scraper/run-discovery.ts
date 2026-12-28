@@ -56,9 +56,15 @@ async function main(): Promise<void> {
     (path) => !sources || sources.has(path.site),
   );
   const known = new Set(previous.map((row) => row.source_url));
+  const thresholds = await client.thresholds();
+  const storedCursor = await client.getSetting<Record<string, number>>('discovery_page_cursor');
+  const cursor: Record<string, number> =
+    storedCursor && typeof storedCursor === 'object' ? { ...storedCursor } : {};
+  const cursorBefore = JSON.stringify(cursor);
 
   const changed: OfferPayload[] = [];
   const skipped: Array<{ id: string; reason: string }> = [];
+  const deadPaths: Array<{ id: string; reason: string }> = [];
   let pages = 0;
 
   for (const path of paths) {
@@ -73,10 +79,15 @@ async function main(): Promise<void> {
     }
 
     let productsForPath = 0;
+    const startPage = adapter.paged ? Math.max(1, Math.floor(Number(cursor[path.url]) || 1)) : 1;
+    let nextPage = startPage;
     // A feed with more pages is walked until the path cap, the page budget
     // or the end of the category stops it. A site with one category page is
     // read once.
-    for (let page = 1; ; page += 1) {
+    // shortcut: resuming at the stored page skips the newest pages until the
+    // feed ends and resets the cursor, when new adverts must be seen on the
+    // first pass add a short front-page scan.
+    for (let page = startPage; ; page += 1) {
       if (pages >= pagesAllowed) {
         skipped.push({ id: path.url, reason: 'the page budget was spent' });
         break;
@@ -84,15 +95,24 @@ async function main(): Promise<void> {
       const category = await adapter.crawlCategory(path.url, { page });
       pages += 1;
       if (!category.value) {
-        skipped.push({ id: path.url, reason: category.error ?? `status ${category.status}` });
+        if (category.status === 404) {
+          deadPaths.push({ id: path.url, reason: category.error ?? `status ${category.status}` });
+        } else {
+          skipped.push({ id: path.url, reason: category.error ?? `status ${category.status}` });
+        }
         break;
       }
       // An empty feed page is the end of the category.
-      if (category.value.length === 0) break;
+      if (category.value.length === 0) {
+        if (adapter.paged) nextPage = 1;
+        break;
+      }
 
+      let pageComplete = true;
       for (const listing of category.value) {
         if (pages >= pagesAllowed) {
           skipped.push({ id: listing.source_url, reason: 'the page budget was spent' });
+          pageComplete = false;
           break;
         }
         if (known.has(listing.source_url)) continue;
@@ -108,10 +128,14 @@ async function main(): Promise<void> {
             id: path.url,
             reason: `the path product cap of ${productsPerPath} was reached`,
           });
+          pageComplete = false;
           break;
         }
 
-        const result = await adapter.crawlProduct(listing.source_url, { imageUrl: listing.image_url });
+        const result = await adapter.crawlProduct(listing.source_url, {
+          imageUrl: listing.image_url,
+          thresholds,
+        });
         pages += 1;
         productsForPath += 1;
         if (!result.value) {
@@ -122,9 +146,16 @@ async function main(): Promise<void> {
         changed.push(result.value);
       }
 
+      if (!pageComplete) break;
+      nextPage = page + 1;
       if (productsForPath >= productsPerPath) break;
       if (!adapter.paged) break;
     }
+    if (adapter.paged) cursor[path.url] = nextPage;
+  }
+
+  if (JSON.stringify(cursor) !== cursorBefore) {
+    await client.saveSetting('discovery_page_cursor', cursor);
   }
 
   const changedKeys = new Set(changed.map((offer) => offerKey(offer)));
@@ -153,6 +184,7 @@ async function main(): Promise<void> {
     pages,
     found: changed.length,
     skipped,
+    dead_paths: deadPaths,
     candidates: rebuilt.candidates,
     published: rebuilt.published,
     excluded: rebuilt.excluded,

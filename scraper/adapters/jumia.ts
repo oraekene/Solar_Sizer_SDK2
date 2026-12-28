@@ -4,6 +4,8 @@
 
 import { fetchText } from '../http.ts';
 import { collectImageFacts } from '../image.ts';
+import { DEFAULT_THRESHOLDS } from '../rules.ts';
+import type { Thresholds } from '../rules.ts';
 import { identitySpecsMissing, parseTitleSpecs, productTypeFromTitle } from '../specs.ts';
 import type { DiscoveredListing, InStock, PageResult, ScraperOffer, SourceAdapter, TrustTier } from './types.ts';
 import { conditionFromText } from './types.ts';
@@ -163,18 +165,27 @@ function brandName(brand: JsonLdProduct['brand']): string | null {
 // Jumia gives the seller a score and a follower count. The review score of
 // the product stands in for the seller rating, because Jumia shows no seller
 // rating on the product page.
-function trustTier(product: JsonLdProduct, sellerUrl: string | null): TrustTier {
+function trustTier(
+  product: JsonLdProduct,
+  sellerUrl: string | null,
+  thresholds: Thresholds = DEFAULT_THRESHOLDS,
+): TrustTier {
   // Jumia's own store is the only seller the page marks as Jumia itself. A
   // marketplace vendor page is not a verification badge.
   const sellerName = product.offers?.seller?.name?.trim().toLowerCase() ?? '';
   if (sellerName === 'jumia' || (sellerUrl && /^\/jumia\/?$/.test(sellerUrl))) return 'verified';
   const rating = product.aggregateRating?.ratingValue ?? 0;
   const reviews = product.aggregateRating?.ratingCount ?? 0;
-  if (rating >= 4 && reviews >= 10) return 'established';
+  if (rating >= thresholds.seller_min_rating && reviews >= thresholds.seller_min_reviews) return 'established';
   return 'unknown';
 }
 
-export function buildOffer(product: JsonLdProduct, url: string, now = new Date().toISOString()): ScraperOffer {
+export function buildOffer(
+  product: JsonLdProduct,
+  url: string,
+  now = new Date().toISOString(),
+  thresholds: Thresholds = DEFAULT_THRESHOLDS,
+): ScraperOffer {
   const offer = product.offers ?? {};
   const title = (product.name ?? '').trim();
   const brand = brandName(product.brand);
@@ -222,7 +233,7 @@ export function buildOffer(product: JsonLdProduct, url: string, now = new Date()
     unit_quantity: null,
     condition,
     in_stock: stockFrom(offer.availability),
-    trust_tier: trustTier(product, seller.url ?? null),
+    trust_tier: trustTier(product, seller.url ?? null, thresholds),
     stated_specs: { ...specs, brand, name: title, sku: product.sku, category: product.category },
     trading_signals: {
       spec_source: 'model_parse',
@@ -253,7 +264,10 @@ export async function crawlCategory(url: string): Promise<PageResult<DiscoveredL
   return { value: parseCategoryPage(response.html), status: response.status };
 }
 
-export async function crawlProduct(url: string): Promise<PageResult<ScraperOffer>> {
+export async function crawlProduct(
+  url: string,
+  options: { imageUrl?: string | null; thresholds?: Thresholds } = {},
+): Promise<PageResult<ScraperOffer>> {
   const response = await fetchText(url);
   if (response.status !== 200) {
     return { value: null, status: response.status, error: response.error ?? `status ${response.status}` };
@@ -269,7 +283,7 @@ export async function crawlProduct(url: string): Promise<PageResult<ScraperOffer
       error: gone ? 'the listing is gone' : 'the page has no JSON-LD product',
     };
   }
-  const offer = buildOffer(product, url);
+  const offer = buildOffer(product, url, new Date().toISOString(), options.thresholds);
   const image = await collectImageFacts(response.html, url, SOURCE, productImageUrl(product));
   return {
     value: {

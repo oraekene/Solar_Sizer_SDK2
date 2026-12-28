@@ -12,6 +12,8 @@
 // so a new advert is always on the first pages.
 import { fetchText } from '../http.ts';
 import { collectImageFacts } from '../image.ts';
+import { DEFAULT_THRESHOLDS } from '../rules.ts';
+import type { Thresholds } from '../rules.ts';
 import { identitySpecsMissing, parseTitleSpecs, productTypeFromTitle, reconcileCapacity } from '../specs.ts';
 import type { DiscoveredListing, InStock, PageResult, ScraperOffer, SourceAdapter, TrustTier } from './types.ts';
 import { conditionFromText } from './types.ts';
@@ -172,11 +174,11 @@ export function parseProductPage(html: string): ProductFacts | null {
 
 // Jiji gives no seller rating. The platform badge and the years on the
 // platform stand in for the rating rule.
-export function trustTier(facts: ProductFacts): TrustTier {
+export function trustTier(facts: ProductFacts, thresholds: Thresholds = DEFAULT_THRESHOLDS): TrustTier {
   const badges = facts.seller_badges.join(' ').toLowerCase();
   if (badges.includes('verified')) return 'verified';
   const years = badges.match(/(\d+)\+\s*years/);
-  if (years && Number(years[1]) >= 2) return 'established';
+  if (years && Number(years[1]) >= thresholds.seller_min_years) return 'established';
   return 'unknown';
 }
 
@@ -185,6 +187,7 @@ export function buildOffer(
   sourceUrl: string,
   sourceListingId: string,
   now = new Date().toISOString(),
+  thresholds: Thresholds = DEFAULT_THRESHOLDS,
 ): ScraperOffer {
   const title = facts.title ?? '';
   const titleSpecs = parseTitleSpecs(title);
@@ -274,7 +277,7 @@ export function buildOffer(
     unit_quantity: null,
     condition: facts.condition,
     in_stock: facts.in_stock,
-    trust_tier: trustTier(facts),
+    trust_tier: trustTier(facts, thresholds),
     stated_specs: { ...specs, name: title },
     trading_signals: {
       spec_source: 'model_parse',
@@ -313,7 +316,7 @@ export async function crawlCategory(
 
 export async function crawlProduct(
   url: string,
-  options: { imageUrl?: string | null } = {},
+  options: { imageUrl?: string | null; thresholds?: Thresholds } = {},
 ): Promise<PageResult<ScraperOffer>> {
   const response = await fetchText(url);
   if (response.status !== 200) {
@@ -323,7 +326,7 @@ export async function crawlProduct(
   if (!facts) return { value: null, status: response.status, error: 'the page has no advert details' };
 
   const listingId = url.match(/-([A-Za-z0-9_-]{8,})\.html/)?.[1] ?? url;
-  const offer = buildOffer(facts, url, listingId);
+  const offer = buildOffer(facts, url, listingId, new Date().toISOString(), options.thresholds);
   const image = await collectImageFacts(response.html, url, SOURCE, options.imageUrl);
   return {
     value: {

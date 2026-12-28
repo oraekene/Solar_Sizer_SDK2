@@ -18,11 +18,11 @@ This runbook lists the accounts, secrets and checks that the hardware scraper ne
 | Pillow 13.0.0 | This machine | Installed in Python 3.14 on 2026-11-17. `scraper/host/image_hash.py` uses it to compute the difference hash and the thumbnail of one picture. |
 | Host secrets file | `C:\Users\rotim\AppData\Local\Temp\opencode\host-secrets.env` | Prepared on 2026-11-16 with `ENCRYPTION_KEY`, `FREEAPI_CONFIG_JSON`, `ADMIN_PASSWORD` and `WORKER_URL`. It stays outside the repository. |
 | GitHub Actions secrets | `oraekene/Solar_Sizer_SDK2` | `WORKER_URL`, `ADMIN_PASSWORD`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. The deploy workflow passed on 2026-11-15. |
-| Worker secrets | Cloudflare | `ADMIN_PASSWORD` holds the owner's value. `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID` and `KAPSO_ALERT_TO` are set. `KAPSO_TEMPLATE_NAME` is optional. |
+| Worker secrets | Cloudflare | `ADMIN_PASSWORD` holds the owner's value. `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID` and `KAPSO_ALERT_TO` are set. `KAPSO_TEMPLATE_NAME` is deliberately unset until the owner connects a production number and Meta approves the template. |
 
 ## What is open now
 
-1. The WhatsApp alert can only reach the owner inside the 24 hour window that a reply to the Sandbox number opens. The GitHub issue always works. See Step 6.
+1. WhatsApp alerts are disabled until the owner connects a production number, Meta approves the template and the `KAPSO_TEMPLATE_NAME` secret is set. The GitHub issue is the alert of record for now. See Step 6.
 2. The host is this machine. The task `Solar Sizer Enrichment Drainer` starts the drainer at every logon, and it calls the local gateway on `127.0.0.1:3001`. It runs only while the owner is signed on, so the image queue grows when the PC is off. See Step 5.
 3. The free D1 plan allows 100,000 rows written a day for the whole account, and `modelmap` alone used 130,564 rows in 18 hours on 2026-11-17. Its cron now runs once a day, so the scraper can write again after 00:00 UTC. The owner chose two or three daily batches inside that cap, so no paid plan is bought. See the plan below.
 4. Jiji answers the GitHub runner with a Cloudflare challenge on every path, so the runner holds no Jiji offer. This machine reaches Jiji, so the Jiji crawl runs here. See Step 4b.
@@ -236,7 +236,7 @@ The owner can create a second account at `dash.cloudflare.com` and put this proj
 | `KAPSO_API_KEY` | Worker | Alert route | Sends the WhatsApp alert. Set on 2026-11-15. |
 | `KAPSO_PHONE_NUMBER_ID` | Worker | Alert route | The WhatsApp number that sends the alert. Set on 2026-11-15 to the Sandbox number `597907523413541`. |
 | `KAPSO_ALERT_TO` | Worker | Alert route | The owner number in international format, for example `2348012345678`. Set on 2026-11-16. |
-| `KAPSO_TEMPLATE_NAME` | Worker | Alert route | An approved Meta template with one named body parameter, `message`. Optional. Without it the Worker sends plain text, which the Sandbox number supports. |
+| `KAPSO_TEMPLATE_NAME` | Worker, GitHub Actions | Alert route, watchdog | An approved Meta template with one named body parameter, `message`. Unset on purpose until the production number is connected. The watchdog skips the WhatsApp call while the GitHub Actions secret is unset. |
 
 `FX_RATE_URL` is no longer read. The rate order is fixed in `scraper/fx.ts`: NairaDaily first, then open.er-api.com.
 
@@ -462,7 +462,7 @@ The split holds in three places. The runner workflows set `SCRAPER_SOURCES` to `
    Get-Content "C:\Users\rotim\.local\solar-sizer-scraper\jiji-scrape.log" -Tail 40
    ```
 
-   The Jiji category feed serves 20 adverts per page, and the runner walks the pages until the path product cap, the page budget or the end of the category stops it. A daily run with a 600 request budget reads about 30 feed pages per path, so it sees roughly 600 adverts on each Jiji path.
+   The Jiji category feed serves 20 adverts per page, and the runner walks the pages until the path product cap, the page budget or the end of the category stops it. The last fully walked page for each path is stored in the `discovery_page_cursor` setting, and the next run resumes there. Known URLs are still skipped by exact `source_url`. A daily run with a 600 request budget reads about 30 feed pages per path, so it sees roughly 600 adverts on each Jiji path.
 
 ## Step 5: Run the always-on host on this machine
 
@@ -648,6 +648,8 @@ Fly.io runs the same two programs on a small Machine. It is only worth it when t
 
 ## Step 6: Connect WhatsApp through Kapso
 
+Decision on 2026-12-28: WhatsApp alerts are skipped until Path B is ready. The owner still needs to fix the Facebook/Meta login, connect a production number, get the template approved and set `KAPSO_TEMPLATE_NAME`. The watchdog keeps the GitHub issue as the alert of record and only calls WhatsApp when that secret is set. After the secret is set, the next task is to log the delivery state in D1.
+
 The project `opportunities whatsapp` has one number. It is the Kapso Sandbox number `597907523413541`, and the API key, that number id and the owner number are stored as Worker secrets. Kapso does not issue `KAPSO_ALERT_TO`. That value is the owner number in international format, with the country code and no plus sign or spaces, for example `2348012345678`.
 
 The Sandbox number cannot send templates. Kapso refuses every template endpoint on it with `Sandbox WhatsApp configurations only support messaging endpoints`. It can send plain text, but only to a number that has an active Sandbox session. Use one of the two paths below.
@@ -724,7 +726,7 @@ A candidate with no fresh qualified offer is refused with `stale-candidate`. Run
 
 2. Send the Worker alert once with the test in Step 6. This proves the Kapso path without waiting for a stale sweep.
 
-3. If a real stale sweep happens, the watchdog creates one issue titled `Scraper sweep did not run`, adds a comment on later failures, sends the WhatsApp alert and exits red. It never closes the issue automatically; close it by hand after recovery.
+3. If a real stale sweep happens, the watchdog creates one issue titled `Scraper sweep did not run`, adds a comment on later failures and exits red. A later healthy check closes the open issue with a comment. A partial sweep caused only by spending a source budget is a warning state, not stale. The watchdog reads the last 100 runs. It calls the WhatsApp alert only when the `KAPSO_TEMPLATE_NAME` secret is set, and then it captures and fails on the response body.
 
 The watchdog failed on 2026-11-18 because the last sweep with the status `ok` was the one on 2026-11-16. It opened issue 25. The cause was one Jumia listing that had gone: its page answers with the category page, so the sweep skipped it and every later sweep was `partial`. The adapter now reports that page as status 404, which counts as a strike, and the sweep on 2026-11-19 finished with the status `ok`, so issue 25 was closed by hand.
 
@@ -747,7 +749,7 @@ The watchdog failed on 2026-11-18 because the last sweep with the status `ok` wa
 | Migrations still show as pending | Run the manual commands in Step 3. The Workers Builds deployment does not apply migrations. |
 | A source is missing from a run | Read `requests.pause_reasons` in the run report. A spent budget, a 403 or a repeated 429 or 503 pauses that source for the rest of the run. |
 | Sweep publishes nothing | Check that the offers are qualified, in stock, on a piece basis, new and inside the 15 percent band. A manual row always waits for review. |
-| Discovery finds no new offers | Known URLs are skipped by exact `source_url`. Delete a stale offer or wait for the source to publish a new listing. |
+| Discovery finds no new offers | Known URLs are skipped by exact `source_url`, and each paged path resumes from `discovery_page_cursor`. Clear that setting row to walk from page one. |
 | The queue never drains | Check the drainer log. The drainer needs `WORKER_URL`, `ADMIN_PASSWORD` and a unified key in the gateway database. The gateway must listen on `127.0.0.1:3001`. |
 | The Worker answers `D1_ERROR: Your account has exceeded D1's free tier daily row write limit` | The account used its 100,000 rows for the day. On 2026-11-17 the `modelmap` sync used them all. The cap resets at 00:00 UTC and is shared by every database on the account. See the daily row budget above. |
 | The WhatsApp alert does not arrive | Check `KAPSO_ALERT_TO` and the Sandbox session for that number. A `502` carries Kapso's reason. `Re-engagement message` means the 24 hour window is closed. |

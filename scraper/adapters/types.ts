@@ -1,6 +1,8 @@
 // Shared types for the source adapters. The field names match the Worker
 // admin route in worker/scraper.ts, so an adapter output posts directly.
 
+import type { Thresholds } from '../rules.ts';
+
 export type InStock = 'true' | 'false' | 'unknown';
 export type TrustTier = 'verified' | 'established' | 'unknown';
 export type OfferStatus = 'qualified' | 'excluded' | 'review_required';
@@ -56,7 +58,10 @@ export type PageResult<T> = {
 
 export type SourceAdapter = {
   site: string;
-  crawlProduct(url: string, options?: { imageUrl?: string | null }): Promise<PageResult<ScraperOffer>>;
+  crawlProduct(
+    url: string,
+    options?: { imageUrl?: string | null; thresholds?: Thresholds },
+  ): Promise<PageResult<ScraperOffer>>;
   crawlCategory(url: string, options?: { page?: number }): Promise<PageResult<DiscoveredListing[]>>;
   // A feed with more than one page. The runner walks the pages until the
   // path cap or the page budget stops it.

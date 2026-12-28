@@ -83,6 +83,7 @@ async function main(): Promise<void> {
       : sourceBudgets,
   );
   const now = Date.now();
+  const thresholds = await client.thresholds();
 
   const eligible = previous.filter(
     (row) =>
@@ -111,6 +112,7 @@ async function main(): Promise<void> {
 
     const result = await adapter.crawlProduct(row.source_url, {
       imageUrl: typeof row.trading_signals.image_url === 'string' ? row.trading_signals.image_url : null,
+      thresholds,
     });
     if (result.status === 404) {
       // A gone listing counts as a strike. A block or a timeout does not.

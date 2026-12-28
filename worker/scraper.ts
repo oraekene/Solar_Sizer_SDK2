@@ -1473,6 +1473,19 @@ export async function handleScraperRoute(
   if (pathname === '/api/scraper/queue' && method === 'GET') {
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get('limit') ?? 10) || 10, 50);
+    // A drainer that died leaves its claimed rows in processing. Reap a stale
+    // claim back to pending, or to failed once every attempt is spent.
+    await env.DB
+      .prepare(
+        `UPDATE scraper_queue
+         SET status = CASE WHEN attempts >= ? THEN 'failed' ELSE 'pending' END,
+             error = CASE WHEN attempts >= ? THEN 'stale processing' ELSE error END,
+             updated_at = datetime('now')
+         WHERE status = 'processing'
+           AND julianday(updated_at) < julianday('now', ?)`,
+      )
+      .bind(MAX_QUEUE_ATTEMPTS, MAX_QUEUE_ATTEMPTS, `-${QUEUE_RETRY_WAIT_MINUTES} minutes`)
+      .run();
     // The read uses the same rules as the claim below. A row that used every
     // attempt is never offered again, so a full batch of exhausted rows
     // cannot fill the limit and starve the rows that can still be claimed.

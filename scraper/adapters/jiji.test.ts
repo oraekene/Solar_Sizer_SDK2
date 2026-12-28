@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { DEFAULT_THRESHOLDS } from '../rules.ts';
 import {
   buildOffer,
   conditionFromAttrs,
@@ -85,6 +86,10 @@ test('the seller badges decide the trust tier', () => {
   assert.equal(trustTier(facts), 'unknown');
   assert.equal(trustTier({ ...facts, seller_badges: ['Verified ID'] }), 'verified');
   assert.equal(trustTier({ ...facts, seller_badges: ['2+ years on Jiji'] }), 'established');
+  assert.equal(
+    trustTier({ ...facts, seller_badges: ['2+ years on Jiji'] }, { ...DEFAULT_THRESHOLDS, seller_min_years: 5 }),
+    'unknown',
+  );
 });
 
 test('a battery offer carries the stated capacity and the title voltage', () => {

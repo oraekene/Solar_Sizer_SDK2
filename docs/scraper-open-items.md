@@ -4,20 +4,22 @@ This file lists every item in the Solar Sizer scraper work that is open, partly 
 
 The live database holds 2,903 offers, 962 candidates, 2,898 queued images, 22 run reports, 40 hardware rows that are all manual, and 2 price history rows. The first backfill batch ran on 2026-11-18 and added 1,037 new listings, the nightly Jiji job added 259 more, and the daily backfill on 2026-11-19 added 785. The image queue is empty and no row is left in the failed state.
 
+Re-audit on 2026-12-28 against the live database and current code: the database now holds 7,218 offers, 2,467 candidates, 7,109 queued images, 104 run reports, 40 manual hardware rows, 19 products and 547 price history rows. The queue holds 5,302 done, 1,544 failed, 242 pending and 21 processing rows. No candidate has been reviewed or published. The database size is 39,583,744 bytes of the 500 MB free limit. This paragraph supersedes the November counts for current-state questions.
+
 ## 1. What blocks the pipeline today
 
-| Blocker | What it stops | Who closes it | State on 2026-11-19 |
-| --- | --- | --- | --- |
-| The D1 daily write cap | Every write from the scraper and the drainer | The `modelmap` sync must write less than the account budget | Fixed and measured. The `modelmap` Worker cron changed from every four hours to once a day, so its rows fell from 130,564 in 18 hours to 39,833 in 24 hours. The cap reset at 00:00 UTC on 2026-11-18 and the first backfill batch ran without a cap error. The Worker now writes only the candidates that changed, which removes about 12,000 rows a day. |
-| The Jiji crawl runs on this PC | Jiji offers stop when the PC is off or the user is signed out | The owner, or a paid host | Open by choice. Jiji refuses the GitHub runner address, so the crawl runs from the `Solar Sizer Jiji Scrape` task. The task only runs while the owner is signed on. |
-| The Kapso alert window | WhatsApp alerts only arrive for 24 hours after the owner replies to the Sandbox number | The owner | Open. The Sandbox number cannot have a template because it needs a production number and the Facebook login fails. The GitHub issue always works. The backfill alert on 2026-11-18 was refused with `Re-engagement message`. |
-| The backfill | The full list of about 87,000 Jiji adverts is not in the database | The owner decides the batch size | The first batch ran on 2026-11-18 and added 1,037 new listings, the nightly Jiji job added 259 more, and the daily backfill on 2026-11-19 added 785. The next batch waits for the drainer to empty the queue, because the daily cap covers the crawl and the images together. |
-| The SolarShopNigeria brand slugs | The brand filter covers only one brand | The owner confirms the slugs on the first crawl | Measured on 2026-11-18. The shop holds 13 products and every one of them is already in the pool, so the brand paths add nothing today. |
-| The Jiji feed page limit | One path cannot be walked past 1,000 pages, so 20,000 of the 66,220 adverts on the wide path are unreachable by the feed | Nobody yet | Open and measured. The two battery paths hold fewer than 20,000 adverts each, so they are fully reachable. |
+| Blocker | What it stops | Who closes it | State on 2026-11-19 | Re-audit on 2026-12-28 |
+| --- | --- | --- | --- | --- |
+| The D1 daily write cap | Every write from the scraper and the drainer | The `modelmap` sync must write less than the account budget | Fixed and measured. The `modelmap` Worker cron changed from every four hours to once a day, so its rows fell from 130,564 in 18 hours to 39,833 in 24 hours. The cap reset at 00:00 UTC on 2026-11-18 and the first backfill batch ran without a cap error. The Worker now writes only the candidates that changed, which removes about 12,000 rows a day. | Mitigated, not cured. `modelmap` still wrote about 40,000 rows in the last 24 hours by insights. No cap error appears in the 104 run reports. The modelmap write-only-changed change remains a separate task in the modelmap session. |
+| The Jiji crawl runs on this PC | Jiji offers stop when the PC is off or the user is signed out | The owner, or a paid host | Open by choice. Jiji refuses the GitHub runner address, so the crawl runs from the `Solar Sizer Jiji Scrape` task. The task only runs while the owner is signed on. | Open by choice and confirmed. The last Jiji run was 2026-12-26 and its sweep ended in a timeout. Jiji offers are newest at 2026-12-26 while Jumia and SolarShopNigeria offers are fresh on 2026-12-28. |
+| The Kapso alert window | WhatsApp alerts only arrive for 24 hours after the owner replies to the Sandbox number | The owner | Open. The Sandbox number cannot have a template because it needs a production number and the Facebook login fails. The GitHub issue always works. The backfill alert on 2026-11-18 was refused with `Re-engagement message`. | Deferred on 2026-12-28 until the owner connects a production number and sets `KAPSO_TEMPLATE_NAME`. The watchdog skips the WhatsApp call until then, and the GitHub issue is the alert of record. The watchdog log on 2026-12-28 showed `Cannot send non-template messages outside the 24-hour window`. |
+| The backfill | The full list of about 87,000 Jiji adverts is not in the database | The owner decides the batch size | The first batch ran on 2026-11-18 and added 1,037 new listings, the nightly Jiji job added 259 more, and the daily backfill on 2026-11-19 added 785. The next batch waits for the drainer to empty the queue, because the daily cap covers the crawl and the images together. | Open on 2026-12-28. The backfill task skipped on 2026-12-22 because 225 images were pending, then waited on 2026-12-26 until it was terminated with 198 pending images and no crawl. It waits again at 2026-12-29 06:00. |
+| The SolarShopNigeria brand slugs | The brand filter covers only one brand | The owner confirms the slugs on the first crawl | Measured on 2026-11-18. The shop holds 13 products and every one of them is already in the pool, so the brand paths add nothing today. | Closed by decision on 2026-12-28: the shop still holds 13 offers and only `jinko-solar` stays confirmed until the shop grows. |
+| The Jiji feed page limit | One path cannot be walked past 1,000 pages, so 20,000 of the 66,220 adverts on the wide path are unreachable by the feed | Nobody yet | Open and measured. The two battery paths hold fewer than 20,000 adverts each, so they are fully reachable. | Still open on 2026-12-28. The discovery runner now stores `discovery_page_cursor` and resumes each path where it stopped; it still resets to page one after the feed ends. |
 
 ## 2. The open items in section 12 of the design document
 
-| Open item | State on 2026-11-17 |
+| Open item | State checked on 2026-12-28 (original check 2026-11-17) |
 | --- | --- |
 | Create the Fly.io account, the `jnb` Machine with its 1 GB volume, and the host secrets. | Closed. The owner cannot pay for a plan, so the host is this machine. The task `Solar Sizer Enrichment Drainer` runs the drainer and the gateway already runs on `127.0.0.1:3001`. Fly.io stays in the runbook as the paid choice. |
 | Store the remaining secrets: the Worker `ADMIN_PASSWORD`, the GitHub Actions copies of `ADMIN_PASSWORD`, `WORKER_URL` and `FX_RATE_URL`, and the Kapso values for the alert. | Closed. The Worker and the Actions hold the same `ADMIN_PASSWORD`, the Actions hold `WORKER_URL`, the Cloudflare token and the account id, and the Worker holds `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID` and `KAPSO_ALERT_TO`. `FX_RATE_URL` is no longer read, because the code fetches the rate from NairaDaily first and open.er-api.com second. |
@@ -27,9 +29,11 @@ The live database holds 2,903 offers, 962 candidates, 2,898 queued images, 22 ru
 | Confirm that a GitHub Actions runner can read the full Jumia page. | Closed. The live crawl stored 142 Jumia offers from the runner, and the first backfill batch stored 170 more from this machine. |
 | Read Jiji from the GitHub runner. | Closed by a different route. Jiji answers every path from the runner with a Cloudflare challenge, so the crawl moved to this machine and the runner keeps Jumia and SolarShopNigeria. |
 
+Re-audit on 2026-12-28: every item in section 2 is closed. No item in section 2 is open or partly complete.
+
 ## 3. The items that were settled but not built when the session ended
 
-| Item | State on 2026-11-17 |
+| Item | State checked on 2026-12-28 (original check 2026-11-17) |
 | --- | --- |
 | The per-source request budget | Built. `scraper/http.ts` holds a per-source budget and pauses a source that reaches it. |
 | The runner reading of the blocked and brand paths | Built. Paths in the robots rules are refused and the brand paths are alternated with the wide category pages. |
@@ -39,11 +43,13 @@ The live database holds 2,903 offers, 962 candidates, 2,898 queued images, 22 ru
 | The image hash with its duplicate collapse | Built on 2026-11-26. The exact content hash collapses identical files, and the difference hash and the 96 by 96 JPEG thumbnail are computed on this machine by `scraper/host/image_hash.py` with Pillow. The Worker stores them in `image_phash` and `image_thumb`, the review screen shows the thumbnail, and a re-encoded copy of one photo collapses for the same seller on the same site. |
 | The 90-day purge of the page data | Built. The route `/api/scraper/offers/purge` empties the raw payload after 90 days. |
 
+Re-audit on 2026-12-28: every item in section 3 is built and closed. The datasheet leg keeps its stated limit and did not run since 2026-11-30 because the backfill waits on the image queue.
+
 ## 4. The items that remain unbuilt, ranked by the risk they carry
 
-| Gap | Why it matters | Smallest fix | State on 2026-11-17 |
-| --- | --- | --- | --- |
-| The trust thresholds are code constants | A threshold change needs a deploy and a test run | Move the rating and review numbers into the settings table | Closed on 2026-11-26 for the merge and review numbers. The settings table holds `scraper_thresholds`, the Worker reads it and the runner reads it before a merge, and a value outside the safe range keeps the code default. The seller scoring numbers in `scraper/adapters/jumia.ts` (`rating >= 4 && reviews >= 10`) and `scraper/adapters/jiji.ts` (`years >= 2`) are still code constants. |
+| Gap | Why it matters | Smallest fix | State on 2026-11-17 | Re-audit on 2026-12-28 |
+| --- | --- | --- | --- | --- |
+| The trust thresholds are code constants | A threshold change needs a deploy and a test run | Move the rating and review numbers into the settings table | Closed on 2026-11-26 for the merge and review numbers. The settings table holds `scraper_thresholds`, the Worker reads it and the runner reads it before a merge, and a value outside the safe range keeps the code default. The seller scoring numbers in `scraper/adapters/jumia.ts` (`rating >= 4 && reviews >= 10`) and `scraper/adapters/jiji.ts` (`years >= 2`) are still code constants. | Updated on 2026-12-28: the seller numbers are now `seller_min_rating`, `seller_min_reviews` and `seller_min_years` in the same `scraper_thresholds` setting. The live setting was updated to the same values. |
 | No thumbnail and no perceptual hash | A re-encoded copy of one photo is not collapsed | Decode the image, store a small thumbnail, and add a perceptual hash behind the same collapse rule | Closed on 2026-11-26. |
 | No acceptance dashboard or audit sampler | The four-week gates cannot be measured without a manual query | Add a read-only report route that counts products with two offers, freshness and approvals without edits | Closed on 2026-11-26. The route `/api/scraper/dashboard` reports coverage, freshness, approvals and a stratified audit sample. |
 | No archive promotion action | An excluded offer needs a new fetch before it can become a candidate | Add an admin action that copies the archived offer into a `pending_review` candidate | Closed on 2026-11-26. The route `/api/scraper/offers/promote` does it. |
@@ -51,17 +57,17 @@ The live database holds 2,903 offers, 962 candidates, 2,898 queued images, 22 ru
 | Empty run report fields | Trust distribution, approval counts and model calls are not recorded | Fill them when the review and enrichment paths are live | Closed on 2026-11-26 for the trust spread, the approval counts and the queue size. |
 | D1 table sizes are unmeasured | 500 checks a day could grow the tables past the plan | Measure after the first four weeks | Measured on 2026-11-26. The database is 13.0 MB against the 500 MB free limit. The daily row cost is measured at about 15 rows for a new listing and about 29 rows over its life. |
 | The queue read offers rows the claim refuses | The drainer polls with a limit of 5, and the oldest rows use every attempt, so the read fills the limit and the claim takes nothing. The drainer then reports an empty queue while rows wait. | Make the read use the same rule as the claim | Closed on 2026-11-26. The read and the claim share one `claimable` clause, so a row that used every attempt is never offered. |
-| Local gateway vision calls fail upstream | The drainer cannot return a spec from an image | Fix the provider route or use another model | Closed. A spec table image was read correctly with status 200, and five parallel image requests answered in 34 seconds. |
-| The host is not provisioned | Image enrichment never runs | Run the drainer on this machine | Closed, with one limit. The task `Solar Sizer Enrichment Drainer` runs it at every logon, so the drainer only runs while the owner is signed on. The PC was switched off at 09:57 on 2026-11-19, and the image queue grew by about 700 rows before the task started again at 10:18. A paid host that never sleeps removes that limit. |
+| Local gateway vision calls fail upstream | The drainer cannot return a spec from an image | Fix the provider route or use another model | Closed. A spec table image was read correctly with status 200, and five parallel image requests answered in 34 seconds. | Reopened on 2026-12-28: the drainer stopped on 2026-12-26 after gateway 429 exhaustion and 502 responses. The queue holds 1,544 failed rows, 242 pending rows and 21 processing rows. |
+| The host is not provisioned | Image enrichment never runs | Run the drainer on this machine | Closed, with one limit. The task `Solar Sizer Enrichment Drainer` runs it at every logon, so the drainer only runs while the owner is signed on. The PC was switched off at 09:57 on 2026-11-19, and the image queue grew by about 700 rows before the task started again at 10:18. A paid host that never sleeps removes that limit. | Still open with the same limit; the task also has a 3 hour 30 minute execution limit and no running drainer process on 2026-12-28. |
 
 ## 5. The export checklist items that are still partial
 
-| Item | State on 2026-11-17 |
-| --- | --- |
+| Item | State on 2026-11-17 | Re-audit on 2026-12-28 |
+| --- | --- | --- |
 | The spot-check sampling method for the 30-offer audit | Built on 2026-11-26. The route `/api/scraper/dashboard` draws the stratified sample across every source and trust tier and reports it with the rest of the four-week gates. |
 | The estimated-specs warning in end-user quotes | Built on 2026-11-26. The quote line marks a row with estimated specs and the review modal lists every estimated field with its source. |
-| The Kapso message rate | Built and unverified live, because the 24 hour window has not been open since the last alert. |
-| The watchdog on a live schedule | Closed. It failed on 2026-11-18 because the last sweep with the status `ok` was the one on 2026-11-16. It opened issue 25 and commented on it. The sweep on 2026-11-18 was `partial` because one Jumia listing had gone and the page answered with the category page. The adapter now counts that page as a strike, and the sweep on 2026-11-19 finished with the status `ok`, so issue 25 was closed by hand. |
+| The Kapso message rate | Built and unverified live, because the 24 hour window has not been open since the last alert. | Deferred on 2026-12-28: WhatsApp alerts are skipped until a production number and an approved template exist. The GitHub issue is the alert of record. |
+| The watchdog on a live schedule | Closed. It failed on 2026-11-18 because the last sweep with the status `ok` was the one on 2026-11-16. It opened issue 25 and commented on it. The sweep on 2026-11-18 was `partial` because one Jumia listing had gone and the page answered with the category page. The adapter now counts that page as a strike, and the sweep on 2026-11-19 finished with the status `ok`, so issue 25 was closed by hand. | Partly reopened: issue 36 was open on 2026-12-28 because 49 sweeps are partial and 14 ok. The workflow was updated on 2026-12-28 to read 100 runs, treat budget-spent partial as a warning, auto-close a healthy issue and capture the WhatsApp response body. |
 | The Konga and CDcare phase band | Corrected in the design document. Both start after the four-week report passes. |
 | The Nigerian retailer inventory | Done. `docs/sources-inventory.md` holds every shop that was checked with its verdict and its evidence. |
 | The two small reliability items the audit left open, the queue claim race and the watchdog treating a partial sweep as healthy | Closed. The claim and the read are one statement, and a partial sweep raises the alert issue. |
@@ -72,10 +78,10 @@ The design document section 11 holds fourteen rows that were consciously postpon
 
 ## 7. The items the session itself flagged as skipped
 
-| Skipped item | State on 2026-11-17 |
-| --- | --- |
-| The Jiji feed has no resume point | Open. Every daily run walks the feed from page one until the request budget stops it, so the daily job spends its whole budget re-walking known territory. |
-| No live WhatsApp delivery was confirmed | Open. The owner must reply to the Sandbox number to open the 24 hour window, then a test message proves the path. |
+| Skipped item | State on 2026-11-17 | Re-audit on 2026-12-28 |
+| --- | --- | --- |
+| The Jiji feed has no resume point | Open. Every daily run walks the feed from page one until the request budget stops it, so the daily job spends its whole budget re-walking known territory. | Closed on 2026-12-28: the discovery runner stores `discovery_page_cursor` and resumes each path from the last fully walked page. |
+| No live WhatsApp delivery was confirmed | Open. The owner must reply to the Sandbox number to open the 24 hour window, then a test message proves the path. | Deferred on 2026-12-28 until the owner connects a production number and sets `KAPSO_TEMPLATE_NAME`. |
 | The release audit sub-agent died on a rate limit | Closed by hand. The routes, the schema, the workflow steps, the tests, the lint and the build were checked directly. |
 | The local gateway provider failure | Closed. The route works now. |
 | The promised retailer inventory | Done. |

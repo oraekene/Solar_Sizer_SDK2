@@ -1,9 +1,9 @@
 name: Scraper watchdog
 
-# The watchdog checks that the daily sweep wrote a full run report. A sweep
-# that was partial leaves a source unfinished, so it raises the alert as well.
-# It runs at 06:00 West Africa time, which is 05:00 UTC. See
-# docs/scraper-design.md section 8.
+# The watchdog checks that the daily sweep wrote a full run report. A partial
+# sweep caused by spending a source budget is a warning, not an outage. Any
+# other partial sweep still raises the alert. It runs at 06:00 West Africa
+# time, which is 05:00 UTC. See docs/scraper-design.md section 8.
 
 on:
   schedule:
@@ -32,22 +32,39 @@ jobs:
           # The Worker may answer with an error, for example when the admin
           # password is wrong. The watchdog must raise the alert in that case
           # instead of stopping on a broken answer.
-          HTTP=$(curl -sS -o runs.json -w '%{http_code}' -H "x-admin-key: ${ADMIN_PASSWORD}" "${WORKER_URL}/api/scraper/runs?kind=sweep&limit=5" || true)
+          HTTP=$(curl -sS -o runs.json -w '%{http_code}' -H "x-admin-key: ${ADMIN_PASSWORD}" "${WORKER_URL}/api/scraper/runs?kind=sweep&limit=100" || true)
           RUNS=$(cat runs.json 2>/dev/null || echo '{}')
           # Only the runner sweeps count here. The Jiji sweep runs on the
           # owner machine and sends its own alert when it fails.
           LAST=$(echo "${RUNS}" | jq -r '[(.runs // [])[] | select(.status == "ok") | select(any(.sources[]?; . == "jumia" or . == "solarshopnigeria"))][0].finished_at // empty' 2>/dev/null || echo '')
-          PARTIAL=$(echo "${RUNS}" | jq -r --arg ok "${LAST}" '[(.runs // [])[] | select(.status == "partial" and (.finished_at > $ok)) | select(any(.sources[]?; . == "jumia" or . == "solarshopnigeria"))][0].run_id // empty' 2>/dev/null || echo '')
+          PARTIAL_JSON=$(echo "${RUNS}" | jq -c --arg ok "${LAST}" '[(.runs // [])[] | select(.status == "partial" and (.finished_at // "") > $ok) | select(any(.sources[]?; . == "jumia" or . == "solarshopnigeria"))][0] // empty' 2>/dev/null || echo '')
+          PARTIAL=$(echo "${PARTIAL_JSON}" | jq -r '.run_id // empty' 2>/dev/null || echo '')
           NOW=$(date -u +%s)
           if [ -z "${LAST}" ]; then
             AGE=999999999
           else
             AGE=$(( NOW - $(date -u -d "${LAST}" +%s) ))
           fi
-          echo "last complete sweep: ${LAST:-never}, age ${AGE} seconds, route status ${HTTP}"
+          NON_BUDGET=0
+          PARTIAL_AGE=999999999
+          if [ -n "${PARTIAL}" ]; then
+            NON_BUDGET=$(echo "${PARTIAL_JSON}" | jq -r '[.report.skipped[]? | select((.reason // "") | test("request budget was spent|page budget was spent|path product cap of") | not)] | length')
+            PARTIAL_FINISHED=$(echo "${PARTIAL_JSON}" | jq -r '.finished_at // empty')
+            if [ -n "${PARTIAL_FINISHED}" ]; then
+              PARTIAL_AGE=$(( NOW - $(date -u -d "${PARTIAL_FINISHED}" +%s) ))
+            fi
+          fi
+          echo "last complete sweep: ${LAST:-never}, age ${AGE} seconds, route status ${HTTP}, partial ${PARTIAL:-none}, partial age ${PARTIAL_AGE} seconds, non-budget skips ${NON_BUDGET}"
+          echo "stale=false" >> "$GITHUB_OUTPUT"
+          echo "warning=false" >> "$GITHUB_OUTPUT"
           if [ "${HTTP}" != "200" ]; then
             echo "stale=true" >> "$GITHUB_OUTPUT"
             echo "message=The Worker answered the run list with status ${HTTP}, so the last complete sweep cannot be confirmed. Check WORKER_URL and ADMIN_PASSWORD." >> "$GITHUB_OUTPUT"
+          elif [ -n "${PARTIAL}" ] && [ "${NON_BUDGET}" -eq 0 ] && [ "${PARTIAL_AGE}" -le 93600 ]; then
+            echo "warning=true" >> "$GITHUB_OUTPUT"
+            MESSAGE="The last sweep ${PARTIAL} was partial because a request budget was spent. This is a warning, not an outage; the next scheduled sweep continues."
+            echo "message=${MESSAGE}" >> "$GITHUB_OUTPUT"
+            echo "::warning::${MESSAGE}"
           elif [ "${AGE}" -gt 93600 ]; then
             echo "stale=true" >> "$GITHUB_OUTPUT"
             echo "message=No complete sweep since ${LAST:-never}. The Solar Sizer hardware prices are no longer being refreshed." >> "$GITHUB_OUTPUT"
@@ -55,8 +72,21 @@ jobs:
             echo "stale=true" >> "$GITHUB_OUTPUT"
             echo "message=The last sweep ${PARTIAL} was partial, so one source did not finish. Check the run report for the pause reason." >> "$GITHUB_OUTPUT"
           else
-            echo "stale=false" >> "$GITHUB_OUTPUT"
+            echo "message=The last complete sweep ${LAST} finished within the freshness window." >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Close the alert when healthy
+        if: steps.check.outputs.stale != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MESSAGE: ${{ steps.check.outputs.message }}
+        run: |
+          set -euo pipefail
+          ISSUE=$(gh issue list --label scraper-alert --state open --json number --jq '.[0].number // empty')
+          if [ -n "${ISSUE}" ]; then
+            gh issue close "${ISSUE}" --comment "The watchdog check passed: ${MESSAGE}"
+          fi
+          echo "The watchdog is healthy: ${MESSAGE}"
 
       - name: Raise the alert
         if: steps.check.outputs.stale == 'true'
@@ -64,6 +94,7 @@ jobs:
           WORKER_URL: ${{ secrets.WORKER_URL }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KAPSO_TEMPLATE_NAME: ${{ secrets.KAPSO_TEMPLATE_NAME }}
           MESSAGE: ${{ steps.check.outputs.message }}
         run: |
           set -euo pipefail
@@ -73,10 +104,21 @@ jobs:
           else
             gh issue create --title "Scraper sweep did not run" --body "${MESSAGE}" --label scraper-alert
           fi
-          PAYLOAD=$(jq -n --arg message "${MESSAGE}" '{message: $message}')
-          curl -sS -X POST \
-            -H "x-admin-key: ${ADMIN_PASSWORD}" \
-            -H "content-type: application/json" \
-            -d "${PAYLOAD}" \
-            "${WORKER_URL}/api/scraper/alert" || echo "the WhatsApp alert could not be sent"
+          if [ -z "${KAPSO_TEMPLATE_NAME:-}" ]; then
+            echo "WhatsApp alerts are disabled until a production number and KAPSO_TEMPLATE_NAME are set."
+          else
+            PAYLOAD=$(jq -n --arg message "${MESSAGE}" '{message: $message}')
+            ALERT_FILE=$(mktemp)
+            ALERT_STATUS=$(curl -sS -o "${ALERT_FILE}" -w '%{http_code}' -X POST \
+              -H "x-admin-key: ${ADMIN_PASSWORD}" \
+              -H "content-type: application/json" \
+              -d "${PAYLOAD}" \
+              "${WORKER_URL}/api/scraper/alert" || true)
+            ALERT_BODY=$(cat "${ALERT_FILE}" 2>/dev/null || true)
+            echo "WhatsApp alert response ${ALERT_STATUS}: ${ALERT_BODY}"
+            if [ "${ALERT_STATUS}" -lt 200 ] || [ "${ALERT_STATUS}" -ge 300 ] || ! echo "${ALERT_BODY}" | jq -e '.success == true' >/dev/null 2>&1; then
+              echo "::error::The WhatsApp alert failed; the GitHub issue is still the alert of record."
+              exit 1
+            fi
+          fi
           exit 1

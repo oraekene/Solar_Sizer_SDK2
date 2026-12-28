@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { DEFAULT_THRESHOLDS } from '../rules.ts';
 import { buildOffer, isGonePage, listingIdFromUrl, parseCategoryPage, parseJsonLd, productImageUrl } from './jumia.ts';
 
 const fixture = (name: string) => fs.readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
@@ -97,6 +98,10 @@ test('a rated product with ten reviews is an established seller', () => {
 
   const rated = { ...product, aggregateRating: { ratingValue: 4.4, ratingCount: 12 } };
   assert.equal(buildOffer(rated, PANEL_URL).trust_tier, 'established');
+  assert.equal(
+    buildOffer(rated, PANEL_URL, new Date().toISOString(), { ...DEFAULT_THRESHOLDS, seller_min_reviews: 20 }).trust_tier,
+    'unknown',
+  );
 });
 
 test('a listing that is not solar hardware is archived', () => {
