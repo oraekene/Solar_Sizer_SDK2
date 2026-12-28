@@ -11,15 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check oauth token access
+      - name: Check account token access
         env:
           CF_OAUTH_TEMP: ${{ secrets.CF_OAUTH_TEMP }}
         run: |
           set -euo pipefail
-          curl -sS -w '\nuser status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/user" | head -c 800
+          curl -sS -w '\naccount-tokens status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/tokens" | head -c 1000
           echo ""
-          curl -sS -w '\naccounts status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/accounts" | head -c 1200
+          curl -sS -w '\naccount-permission-groups status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/tokens/permission_groups" | head -c 1500
           echo ""
-          curl -sS -w '\ntokens status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/user/tokens" | head -c 1200
-          echo ""
-          curl -sS -w '\npermission-groups status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/user/tokens/permission_groups" | head -c 2000
+          curl -sS -w '\naccount-subdomain status %{http_code}\n' -H "Authorization: Bearer ${CF_OAUTH_TEMP}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/workers/subdomain" | head -c 800
