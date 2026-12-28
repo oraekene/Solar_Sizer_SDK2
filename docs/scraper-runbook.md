@@ -715,6 +715,8 @@ If the route answers `503`, a Kapso value is missing. If it answers `502`, Kapso
 
 A candidate with no fresh qualified offer is refused with `stale-candidate`. Run the sweep again before publishing in that case.
 
+The spot-check evidence for 2026-12-28 is in `docs/scraper-spot-check-2026-12-28.json`. The 30-offer draw matched price and source name on 30/30, brand on 24/30 and product type on 28/30, below the 90 percent accuracy gate.
+
 ## Step 8: Confirm the alert path
 
 1. Run the watchdog by hand while the last sweep is fresh. It must pass without opening an issue.

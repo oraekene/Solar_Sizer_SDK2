@@ -147,7 +147,7 @@ The free plan allows 100,000 rows written a day for the whole account, and `mode
 
 The design document sets four gates after four weeks of daily runs: 150 canonical products with two or more qualified offers, 90 percent of a 30-offer spot check correct on brand, model and price, 95 percent of published prices re-checked within 48 hours, and 80 percent of new candidates approved without edits. Two hard stops sit above them: any wrong merge of two different products counts as a defect, and any published panel whose Voc sits below the real datasheet value blocks the release.
 
-None of the gates can be measured yet, because no price has been published and the audit sampler is not built. The backfill has run twice and the nightly Jiji job has run once, so the pool holds 2,903 offers and 962 candidates, which gives the sampler something to measure when it is built.
+On 2026-12-28 the sampler is built and the gates can be measured. Coverage is 667 canonical products with 56 holding two or more qualified offers against the target of 150. Freshness is 165 of 754 qualified offers checked within 48 hours against the target of 95 percent. No candidate has been reviewed or published, so the approval gate is unmeasured. The spot-check sample of 30 was drawn and re-read the same day: price and source name match 30/30, brand fails 6/30 and product type fails 2/30, which is below the 90 percent accuracy gate. The full evidence is in `docs/scraper-spot-check-2026-12-28.json`.
 
 ## 11. The first backfill batch on 2026-11-18
 
