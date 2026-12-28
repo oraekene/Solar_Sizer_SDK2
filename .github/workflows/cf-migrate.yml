@@ -1,0 +1,64 @@
+name: Cloudflare D1 migration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Export old D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_OAUTH_TEMP }}
+          CLOUDFLARE_ACCOUNT_ID: baadb8542499ad04ed9e0432215f3fb6
+        run: |
+          set -euo pipefail
+          npx wrangler d1 export solar-sizer-sdk2 --remote --skip-confirmation --output /tmp/solar-sizer-sdk2-backup.sql
+          ls -lh /tmp/solar-sizer-sdk2-backup.sql
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solar-sizer-sdk2-backup-2026-12-28
+          path: /tmp/solar-sizer-sdk2-backup.sql
+          retention-days: 7
+
+      - name: Create D1 database in Animated Snowman
+        env:
+          CF_OAUTH_TEMP: ${{ secrets.CF_OAUTH_TEMP }}
+        run: |
+          set -euo pipefail
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${CF_OAUTH_TEMP}" \
+            -H "content-type: application/json" \
+            -d '{"name":"solar-sizer-sdk2"}' \
+            "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database" > create.json
+          head -c 1000 create.json
+          echo ""
+          UUID=$(jq -r '.result.uuid // empty' create.json)
+          if [ -z "${UUID}" ]; then
+            echo "No database uuid returned"
+            exit 1
+          fi
+          echo "NEW_DB_UUID=${UUID}" >> "$GITHUB_ENV"
+
+      - name: Import data into new D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_OAUTH_TEMP }}
+          CLOUDFLARE_ACCOUNT_ID: 1fdc43122126f8bded6d95bd9fe13356
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute "$NEW_DB_UUID" --remote --file /tmp/solar-sizer-sdk2-backup.sql
+          npx wrangler d1 execute "$NEW_DB_UUID" --remote --command="SELECT 'offers' AS t, COUNT(*) AS n FROM hardware_offers UNION ALL SELECT 'candidates', COUNT(*) FROM hardware_candidates UNION ALL SELECT 'queue', COUNT(*) FROM scraper_queue UNION ALL SELECT 'run_report', COUNT(*) FROM run_report;"
