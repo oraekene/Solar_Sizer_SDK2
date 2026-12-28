@@ -175,12 +175,12 @@ Invoke-RestMethod -Method Put -Uri "https://api.cloudflare.com/client/v4/account
 
 The body must be a bare JSON array. Use `[{"cron": "0 */4 * * *"}]` to put the old schedule back and `[]` to turn the sync off.
 
-Two fixes remain for the owner.
+The permanent cure is one of two fixes, and the first fix is the preferred one.
 
-1. Make the `modelmap` sync write only the rows that changed. A row that is inserted with the same values still counts as a write. The sync can read the current value first and skip the write when it matches. This needs the `modelmap` source, which is not on this machine.
-2. Move the `modelmap` database to another Cloudflare account. Each account has its own daily rows, so the two projects never compete. The steps for that move are below.
+1. Make the `modelmap` sync write only the rows that changed. A row that is inserted with the same values still counts as a write. The sync can read the current value first and skip the write when it matches. This is a separate task in the `modelmap` session because its source is not on this machine.
+2. Move the `modelmap` database, or move this scraper database, to the other Cloudflare account. Each account has its own daily rows, so the two projects never compete. The steps for that move are below.
 
-Then check the result with the same command. The other three databases must stay below 30,000 rows a day, or the batch size must shrink.
+Keep the cron and recovery commands above as the operating procedure until one of those two permanent fixes is done. Then check the result with the same command. The other three databases must stay below 30,000 rows a day, or the batch size must shrink.
 
 ```powershell
 npx wrangler d1 insights modelmap --time-period 18h
@@ -188,7 +188,9 @@ npx wrangler d1 insights modelmap --time-period 18h
 
 ### Move this project to a second Cloudflare account
 
-The owner can create a second account at `dash.cloudflare.com` and put this project there. Every account has its own 100,000 rows a day, so the scraper never competes with `modelmap` again. The steps below move the Solar Sizer database and Worker to the new account.
+The owner already has two accounts under the same login: Animated Snowman, id `1fdc43122126f8bded6d95bd9fe13356`, and Oraelosikenny@gmail.com's Account, id `baadb8542499ad04ed9e0432215f3fb6`. The second account currently holds `hermes`, `x-automation`, `modelmap` and `solar-sizer-sdk2`; the first holds `receiptguard-db`. Each account has its own 100,000 rows a day, so moving either project to the other account removes the competition. If a third account is wanted, create it at `dash.cloudflare.com` with a different email address. The steps below move the Solar Sizer database and Worker to the chosen account.
+
+Size check: when the offers pass 15,000, run `npx wrangler d1 info solar-sizer-sdk2 --json` and compare the database size with the 500 MB free limit. The size was 39,583,744 bytes on 2026-12-28.
 
 1. Create the account. Open `dash.cloudflare.com`, sign up with a different email address, and confirm the address.
 
