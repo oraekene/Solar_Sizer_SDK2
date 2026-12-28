@@ -16,35 +16,46 @@ import type { WorkerOfferRow } from './worker-client.ts';
 
 const CHECK_CEILING = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const REVIEW_REQUIRED_DAYS = Math.max(
+  1,
+  Math.floor(Number(process.env.SCRAPER_REVIEW_SWEEP_DAYS ?? 3) || 3),
+);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-function isDue(lastChecked: string | null, now: number): boolean {
+function isDue(lastChecked: string | null, now: number, status: string): boolean {
   if (!lastChecked) return true;
   const time = Date.parse(lastChecked);
   if (Number.isNaN(time)) return true;
-  return now - time >= DAY_MS;
+  const days = status === 'qualified' ? 1 : REVIEW_REQUIRED_DAYS;
+  return now - time >= days * DAY_MS;
 }
 
 function takeDue(rows: WorkerOfferRow[], max: number): WorkerOfferRow[] {
-  const queues = new Map<string, WorkerOfferRow[]>();
-  for (const row of rows) {
-    const queue = queues.get(row.source_site) ?? [];
-    queue.push(row);
-    queues.set(row.source_site, queue);
-  }
-  const indexes = new Map([...queues.keys()].map((source) => [source, 0]));
   const selected: WorkerOfferRow[] = [];
-  while (selected.length < max) {
-    let added = false;
-    for (const [source, queue] of queues) {
-      const index = indexes.get(source) ?? 0;
-      if (index >= queue.length) continue;
-      selected.push(queue[index]);
-      indexes.set(source, index + 1);
-      added = true;
-      if (selected.length >= max) break;
+  // Qualified offers feed the published prices and get the budget first. The
+  // review queue takes what remains, then waits for its longer interval.
+  for (const status of ['qualified', 'review_required', 'excluded']) {
+    if (selected.length >= max) break;
+    const tier = rows.filter((row) => row.status === status);
+    const queues = new Map<string, WorkerOfferRow[]>();
+    for (const row of tier) {
+      const queue = queues.get(row.source_site) ?? [];
+      queue.push(row);
+      queues.set(row.source_site, queue);
     }
-    if (!added) break;
+    const indexes = new Map([...queues.keys()].map((source) => [source, 0]));
+    while (selected.length < max) {
+      let added = false;
+      for (const [source, queue] of queues) {
+        const index = indexes.get(source) ?? 0;
+        if (index >= queue.length) continue;
+        selected.push(queue[index]);
+        indexes.set(source, index + 1);
+        added = true;
+        if (selected.length >= max) break;
+      }
+      if (!added) break;
+    }
   }
   return selected;
 }
@@ -89,7 +100,7 @@ async function main(): Promise<void> {
     (row) =>
       (!sources || sources.has(row.source_site)) &&
       (row.status !== 'excluded' || row.reason_code === 'usd_rate_unavailable') &&
-      isDue(row.last_checked, now),
+      isDue(row.last_checked, now, row.status),
   );
   const due = takeDue(
     eligible.filter((row) => !isBlocked(watchlist, row.source_site, row.source_url)),

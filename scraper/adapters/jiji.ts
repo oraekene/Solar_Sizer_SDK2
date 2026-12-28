@@ -14,7 +14,7 @@ import { fetchText } from '../http.ts';
 import { collectImageFacts } from '../image.ts';
 import { DEFAULT_THRESHOLDS } from '../rules.ts';
 import type { Thresholds } from '../rules.ts';
-import { identitySpecsMissing, parseTitleSpecs, productTypeFromTitle, reconcileCapacity } from '../specs.ts';
+import { identitySpecsMissing, nonProductReason, parseTitleSpecs, productTypeFromTitle, reconcileCapacity } from '../specs.ts';
 import type { DiscoveredListing, InStock, PageResult, ScraperOffer, SourceAdapter, TrustTier } from './types.ts';
 import { conditionFromText } from './types.ts';
 
@@ -200,7 +200,9 @@ export function buildOffer(
   const titleKwh = typeof titleSpecs.capacity_kwh === 'number' ? titleSpecs.capacity_kwh : undefined;
   const titleVolts = typeof titleSpecs.voltage_v === 'number' ? titleSpecs.voltage_v : undefined;
 
-  if (attributes.Brand) specs.brand = attributes.Brand;
+  if (attributes.Brand && !/^(?:solar|solar energy|energy|energy storage|energy storage system|battery|solar battery|lithium battery)$/i.test(attributes.Brand.trim())) {
+    specs.brand = attributes.Brand;
+  }
 
   const statedAh = attributes['Battery Capacity']?.match(/([\d]+(?:\.\d+)?)\s*ah/i);
   if (statedAh) {
@@ -235,6 +237,7 @@ export function buildOffer(
 
   // A buyer advert is not a product listing.
   const isBuyerAdvert = /\b(?:buyer|buying|wanted|looking for)\b/i.test(title);
+  const nonProduct = nonProductReason(title);
   const notHardware = productType === null || isBuyerAdvert;
 
   // A used listing is archived with its label and never quoted.
@@ -255,7 +258,7 @@ export function buildOffer(
         ? 'review_required'
         : 'qualified';
   const reason = notHardware
-    ? 'not_solar_hardware'
+    ? nonProduct ?? 'not_solar_hardware'
     : usedReason
       ? usedReason
       : price === null

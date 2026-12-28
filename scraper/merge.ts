@@ -361,6 +361,10 @@ export function proposeCandidates(
     const provenance: ProvenanceEntry[] = [];
     const proposedData: Record<string, unknown> = {};
     const riskFlags: string[] = [];
+    // Rows the deterministic parser cannot name cleanly stay flagged for the
+    // human and host-model semantic fallback instead of being guessed.
+    if (group.identity.brand_kind !== 'manufacturer') riskFlags.push('semantic brand review');
+    if (!group.identity.model) riskFlags.push('semantic model review');
 
     const selectedFields = new Map<string, NonNullable<ReturnType<typeof fieldValue>>>();
     for (const field of fields) {

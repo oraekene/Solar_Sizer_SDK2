@@ -15,7 +15,7 @@ Re-audit on 2026-12-28 against the live database and current code: the database 
 | The Kapso alert window | WhatsApp alerts only arrive for 24 hours after the owner replies to the Sandbox number | The owner | Open. The Sandbox number cannot have a template because it needs a production number and the Facebook login fails. The GitHub issue always works. The backfill alert on 2026-11-18 was refused with `Re-engagement message`. | Deferred on 2026-12-28 until the owner connects a production number and sets `KAPSO_TEMPLATE_NAME`. The watchdog skips the WhatsApp call until then, and the GitHub issue is the alert of record. The watchdog log on 2026-12-28 showed `Cannot send non-template messages outside the 24-hour window`. |
 | The backfill | The full list of about 87,000 Jiji adverts is not in the database | The owner decides the batch size | The first batch ran on 2026-11-18 and added 1,037 new listings, the nightly Jiji job added 259 more, and the daily backfill on 2026-11-19 added 785. The next batch waits for the drainer to empty the queue, because the daily cap covers the crawl and the images together. | Open on 2026-12-28. The backfill task skipped on 2026-12-22 because 225 images were pending, then waited on 2026-12-26 until it was terminated with 198 pending images and no crawl. It waits again at 2026-12-29 06:00. |
 | The SolarShopNigeria brand slugs | The brand filter covers only one brand | The owner confirms the slugs on the first crawl | Measured on 2026-11-18. The shop holds 13 products and every one of them is already in the pool, so the brand paths add nothing today. | Closed by decision on 2026-12-28: the shop still holds 13 offers and only `jinko-solar` stays confirmed until the shop grows. |
-| The Jiji feed page limit | One path cannot be walked past 1,000 pages, so 20,000 of the 66,220 adverts on the wide path are unreachable by the feed | Nobody yet | Open and measured. The two battery paths hold fewer than 20,000 adverts each, so they are fully reachable. | Retested live on 2026-12-28: the old 1,000-page limit no longer holds. Pages 1001, 1500 and 2000 each returned 200 with 20 adverts and no overlap with page 1000. The discovery runner still stores `discovery_page_cursor` and resumes each path where it stopped. |
+| The Jiji feed page limit | One path cannot be walked past 1,000 pages, so 20,000 of the 66,220 adverts on the wide path are unreachable by the feed | Nobody yet | Open and measured. The two battery paths hold fewer than 20,000 adverts each, so they are fully reachable. | Closed on 2026-12-28: pages 1001, 1500 and 2000 each returned 200 with 20 distinct adverts, so the old limit no longer holds. Discovery now scans the newest front pages every run and resumes the deeper backlog from `discovery_page_cursor`. |
 
 ## 2. The open items in section 12 of the design document
 
@@ -162,10 +162,10 @@ On 2026-12-28 the sampler is built and the gates can be measured. Coverage is 66
 | Migrations | 0015_battery_capacity_arithmetic.sql and 0016_product_margin_category.sql applied on 2026-12-28. |
 | Repair result | Offers with capacity_ah above 2000 fell from 165 to 0. Six stale candidates still show old proposed_data until the next rebuild. |
 | Thresholds | scraper_thresholds now holds seller_min_rating 4, seller_min_reviews 10 and seller_min_years 2. |
-| Dedupe | run-dedupe.ps1 stored 8 merge decisions in dedupe_merges. |
+| Dedupe | run-dedupe.ps1 stored 8 merge decisions in dedupe_merges. All 8 were reviewed the same day and removed because they merged inverters or kits outside phase-one scope; 0 remain. |
 | Spot check | 30 offers: price 30/30, source name 30/30, brand 24/30, product type 28/30. Evidence: docs/scraper-spot-check-2026-12-28.json. |
 | Gate counts | Coverage 56 of 667 canonical products have two or more qualified offers against 150. Freshness 165 of 754 qualified offers are checked within 48 hours against 95 percent. |
-| Size check trigger | Run `npx wrangler d1 info solar-sizer-sdk2 --json` when offers pass 15,000 and compare the size with the 500 MB free limit. |
+| Size check trigger | Run `npx wrangler d1 info solar-sizer-sdk2 --json` when offers pass 15,000 and compare the size with the 500 MB free limit. The weekly `scraper-size-check.yml` workflow automates this trigger from 2026-12-28. |
 
 ## 11. The first backfill batch on 2026-11-18
 

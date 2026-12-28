@@ -53,8 +53,8 @@ jobs:
           # Jiji refuses the runner, so the owner machine crawls Jiji. See
           # docs/scraper-runbook.md Step 4b.
           SCRAPER_SOURCES: jumia,solarshopnigeria
-          SCRAPER_SOURCE_REQUEST_BUDGET: ${{ inputs.source_request_budget }}
-          SCRAPER_PAGE_BUDGET: ${{ inputs.page_budget }}
-          SCRAPER_PRODUCTS_PER_PATH: ${{ inputs.products_per_path }}
+          SCRAPER_SOURCE_REQUEST_BUDGET: ${{ inputs.source_request_budget || '800' }}
+          SCRAPER_PAGE_BUDGET: ${{ inputs.page_budget || '300' }}
+          SCRAPER_PRODUCTS_PER_PATH: ${{ inputs.products_per_path || '30' }}
           SCRAPER_START_DELAY_MS: ${{ inputs.start_delay_ms }}
         run: npm run scraper:discovery

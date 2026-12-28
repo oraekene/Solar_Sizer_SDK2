@@ -503,11 +503,18 @@ export async function handleScraperRoute(
       )
       .first<{ total: number; with_two_offers: number }>();
 
+    // The gate is about published prices, so it counts only offers that back a
+    // published candidate. Before the first publish the gate reads 0 of 0.
     const freshness = await env.DB
       .prepare(
         `SELECT COUNT(*) AS total,
-                SUM(CASE WHEN julianday('now') - julianday(replace(substr(last_checked, 1, 19), 'T', ' ')) <= 2 THEN 1 ELSE 0 END) AS fresh
-         FROM hardware_offers WHERE status = 'qualified'`,
+                SUM(CASE WHEN julianday('now') - julianday(replace(substr(hardware_offers.last_checked, 1, 19), 'T', ' ')) <= 2 THEN 1 ELSE 0 END) AS fresh
+         FROM hardware_offers
+         WHERE hardware_offers.id IN (
+           SELECT DISTINCT json_each.value
+           FROM hardware_candidates, json_each(hardware_candidates.offer_ids)
+           WHERE hardware_candidates.status = 'published'
+         )`,
       )
       .first<{ total: number; fresh: number }>();
 

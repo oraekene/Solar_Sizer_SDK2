@@ -469,6 +469,7 @@ Everything in this list was discussed and consciously postponed. Nothing here bl
 
 ## 12. Open items before implementation
 
+- Multi-country expansion, dynamic source discovery, per-country thresholds and affiliate or dropshipping fulfilment are recorded as a large future scope in `docs/multi-country-scope.md`. They do not block phase one.
 - Create the Fly.io account, the `jnb` Machine with its 1 GB volume, and the host secrets, following `docs/scraper-runbook.md`.
 - Store the remaining secrets: a known Worker `ADMIN_PASSWORD` with copies in GitHub Actions and on the host, a valid `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the four Kapso values for the alert. `FX_RATE_URL` is no longer read.
 - Apply remote D1 migrations `0010` through `0012` before the first live run. `deploy.yml` applies them on every deployment once the Cloudflare token works.

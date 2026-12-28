@@ -46,7 +46,38 @@ test('the brand folds the alias spellings', () => {
   assert.deepEqual(brandKey('Nine Solar Energy', aliases), { brand: '9solar', kind: 'manufacturer' });
   assert.deepEqual(brandKey('Cworth Energy', aliases), { brand: 'cworth', kind: 'manufacturer' });
   assert.deepEqual(brandKey('Generic', aliases), { brand: 'generic', kind: 'generic' });
+  assert.deepEqual(brandKey('Solar', aliases), { brand: 'generic', kind: 'generic' });
   assert.deepEqual(brandKey('', aliases), { brand: 'unbranded', kind: 'unbranded' });
+});
+
+test('a known title brand wins over a generic or wrong page brand field', () => {
+  const brandAliases = {
+    ...aliases,
+    deye: ['deye'],
+    felicity: ['felicity', 'felicity solar', 'felicitysolar'],
+    ecolion: ['ecolion'],
+  };
+  const deye = identityOf(
+    'battery',
+    { brand: 'SMS', voltage_v: 48, capacity_ah: 200, name: 'Deye 5kwh 48v Lithium Battery' },
+    'Deye 5kwh 48v Lithium Battery',
+    brandAliases,
+  );
+  assert.equal(deye.brand, 'deye');
+  const felicity = identityOf(
+    'battery',
+    { brand: 'Solar', voltage_v: 24, capacity_ah: 100, name: 'Felicity Solar Lithium Ion Battery' },
+    'Felicity Solar Lithium Ion Battery',
+    brandAliases,
+  );
+  assert.equal(felicity.brand, 'felicity');
+  const ecolion = identityOf(
+    'battery',
+    { brand: 'Ecotech', voltage_v: 48, capacity_ah: 300, name: '16kwh Ecolion 48v Lithium Batteries' },
+    '16kwh Ecolion 48v Lithium Batteries',
+    brandAliases,
+  );
+  assert.equal(ecolion.brand, 'ecolion');
 });
 
 test('a dollar price is converted with the stored daily rate', () => {

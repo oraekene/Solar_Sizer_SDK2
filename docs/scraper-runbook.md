@@ -464,7 +464,7 @@ The split holds in three places. The runner workflows set `SCRAPER_SOURCES` to `
    Get-Content "C:\Users\rotim\.local\solar-sizer-scraper\jiji-scrape.log" -Tail 40
    ```
 
-   The Jiji category feed serves 20 adverts per page, and the runner walks the pages until the path product cap, the page budget or the end of the category stops it. The last fully walked page for each path is stored in the `discovery_page_cursor` setting, and the next run resumes there. Known URLs are still skipped by exact `source_url`. A daily run with a 600 request budget reads about 30 feed pages per path, so it sees roughly 600 adverts on each Jiji path.
+   The Jiji category feed serves 20 adverts per page, and the runner walks the pages until the path product cap, the page budget or the end of the category stops it. Every run first scans the newest `SCRAPER_FRONT_PAGES` pages from page one (2 by default), then resumes the deeper backlog from the `discovery_page_cursor` setting. The cursor resets to page one when the feed ends. Known URLs are still skipped by exact `source_url`. A daily run with a 600 request budget reads about 30 feed pages per path, so it sees roughly 600 adverts on each Jiji path.
 
 ## Step 5: Run the always-on host on this machine
 
@@ -753,7 +753,7 @@ The watchdog failed on 2026-11-18 because the last sweep with the status `ok` wa
 | Migrations still show as pending | Run the manual commands in Step 3. The Workers Builds deployment does not apply migrations. |
 | A source is missing from a run | Read `requests.pause_reasons` in the run report. A spent budget, a 403 or a repeated 429 or 503 pauses that source for the rest of the run. |
 | Sweep publishes nothing | Check that the offers are qualified, in stock, on a piece basis, new and inside the 15 percent band. A manual row always waits for review. |
-| Discovery finds no new offers | Known URLs are skipped by exact `source_url`, and each paged path resumes from `discovery_page_cursor`. Clear that setting row to walk from page one. |
+| Discovery finds no new offers | Known URLs are skipped by exact `source_url`. Each paged path scans the newest front pages and resumes the deeper backlog from `discovery_page_cursor`. Clear that setting row to walk from page one. |
 | The queue never drains | Check the drainer log. The drainer needs `WORKER_URL`, `ADMIN_PASSWORD` and a unified key in the gateway database. The gateway must listen on `127.0.0.1:3001`. |
 | The Worker answers `D1_ERROR: Your account has exceeded D1's free tier daily row write limit` | The account used its 100,000 rows for the day. On 2026-11-17 the `modelmap` sync used them all. The cap resets at 00:00 UTC and is shared by every database on the account. See the daily row budget above. |
 | The WhatsApp alert does not arrive | Check `KAPSO_ALERT_TO` and the Sandbox session for that number. A `502` carries Kapso's reason. `Re-engagement message` means the 24 hour window is closed. |

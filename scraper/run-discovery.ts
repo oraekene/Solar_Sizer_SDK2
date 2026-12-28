@@ -13,6 +13,7 @@ import { allDiscoveryPaths, isBlocked, loadWatchlist } from './watchlist.ts';
 import { WorkerClient } from './worker-client.ts';
 
 const PAGE_CEILING = 200;
+const FRONT_PAGES = Math.max(1, Math.floor(Number(process.env.SCRAPER_FRONT_PAGES ?? 2) || 2));
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -79,34 +80,20 @@ async function main(): Promise<void> {
     }
 
     let productsForPath = 0;
-    const startPage = adapter.paged ? Math.max(1, Math.floor(Number(cursor[path.url]) || 1)) : 1;
-    let nextPage = startPage;
-    // A feed with more pages is walked until the path cap, the page budget
-    // or the end of the category stops it. A site with one category page is
-    // read once.
-    // shortcut: resuming at the stored page skips the newest pages until the
-    // feed ends and resets the cursor, when new adverts must be seen on the
-    // first pass add a short front-page scan.
-    for (let page = startPage; ; page += 1) {
-      if (pages >= pagesAllowed) {
-        skipped.push({ id: path.url, reason: 'the page budget was spent' });
-        break;
-      }
+    type PageOutcome = 'complete' | 'partial' | 'end' | 'dead' | 'error';
+    const visitPage = async (page: number): Promise<PageOutcome> => {
       const category = await adapter.crawlCategory(path.url, { page });
       pages += 1;
       if (!category.value) {
         if (category.status === 404) {
           deadPaths.push({ id: path.url, reason: category.error ?? `status ${category.status}` });
-        } else {
-          skipped.push({ id: path.url, reason: category.error ?? `status ${category.status}` });
+          return 'dead';
         }
-        break;
+        skipped.push({ id: path.url, reason: category.error ?? `status ${category.status}` });
+        return 'error';
       }
       // An empty feed page is the end of the category.
-      if (category.value.length === 0) {
-        if (adapter.paged) nextPage = 1;
-        break;
-      }
+      if (category.value.length === 0) return 'end';
 
       let pageComplete = true;
       for (const listing of category.value) {
@@ -145,13 +132,63 @@ async function main(): Promise<void> {
         known.add(listing.source_url);
         changed.push(result.value);
       }
+      return pageComplete ? 'complete' : 'partial';
+    };
 
-      if (!pageComplete) break;
-      nextPage = page + 1;
-      if (productsForPath >= productsPerPath) break;
-      if (!adapter.paged) break;
+    if (!adapter.paged) {
+      if (pages >= pagesAllowed) {
+        skipped.push({ id: path.url, reason: 'the page budget was spent' });
+        continue;
+      }
+      await visitPage(1);
+      continue;
     }
-    if (adapter.paged) cursor[path.url] = nextPage;
+
+    const stored = Math.floor(Number(cursor[path.url]) || 0);
+    const backlogStart = Math.max(FRONT_PAGES + 1, stored > 0 ? stored : FRONT_PAGES + 1);
+    let nextPage = backlogStart;
+    let feedEnded = false;
+    let frontOutcome: PageOutcome | 'partial' = 'complete';
+
+    // Every run scans the newest pages from page one, then resumes the deeper
+    // backlog. The new adverts stay visible even when the cursor is deep.
+    for (let page = 1; page <= FRONT_PAGES; page += 1) {
+      if (pages >= pagesAllowed) {
+        skipped.push({ id: path.url, reason: 'the page budget was spent' });
+        frontOutcome = 'partial';
+        break;
+      }
+      const outcome = await visitPage(page);
+      if (outcome === 'end') {
+        feedEnded = true;
+        nextPage = 1;
+        break;
+      }
+      if (outcome !== 'complete') {
+        frontOutcome = outcome;
+        break;
+      }
+    }
+
+    if (!feedEnded && frontOutcome === 'complete') {
+      for (let page = backlogStart; ; page += 1) {
+        if (pages >= pagesAllowed) {
+          skipped.push({ id: path.url, reason: 'the page budget was spent' });
+          nextPage = page;
+          break;
+        }
+        const outcome = await visitPage(page);
+        if (outcome === 'end') {
+          nextPage = 1;
+          break;
+        }
+        nextPage = page;
+        if (outcome !== 'complete') break;
+        nextPage = page + 1;
+        if (productsForPath >= productsPerPath) break;
+      }
+    }
+    cursor[path.url] = nextPage;
   }
 
   if (JSON.stringify(cursor) !== cursorBefore) {

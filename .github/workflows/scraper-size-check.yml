@@ -1,0 +1,63 @@
+name: Scraper D1 size check
+
+# Checks the D1 database size once the offer pool passes 15,000 offers.
+# It runs weekly and can be started by hand. See docs/scraper-runbook.md.
+
+on:
+  schedule:
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  size-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check D1 size when offers pass 15,000
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          COUNT_JSON=$(npx wrangler d1 execute solar-sizer-sdk2 --remote --json --command="SELECT COUNT(*) AS offers FROM hardware_offers")
+          OFFERS=$(echo "${COUNT_JSON}" | jq -r '.[0].results[0].offers // empty')
+          if [ -z "${OFFERS}" ]; then
+            echo "Could not read the offer count:"
+            echo "${COUNT_JSON}" | head -c 500
+            exit 1
+          fi
+          echo "Offers in hardware_offers: ${OFFERS}"
+          if [ "${OFFERS}" -lt 15000 ]; then
+            echo "Size check skipped until offers pass 15,000."
+            exit 0
+          fi
+          DB_ID=$(node -e 'const fs=require("fs"); const m=fs.readFileSync("wrangler.jsonc","utf8").match(/"database_id"\s*:\s*"([^"]+)"/); if(!m) process.exit(1); console.log(m[1]);')
+          INFO=$(curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/d1/database/${DB_ID}")
+          SIZE=$(echo "${INFO}" | jq -r '.result.file_size // .result.size // 0')
+          LIMIT=$((500 * 1024 * 1024))
+          echo "D1 size bytes: ${SIZE}, free limit: ${LIMIT}"
+          if [ "${SIZE}" -ge "${LIMIT}" ]; then
+            MESSAGE="The SolarSizer D1 database reached ${SIZE} bytes against the 500 MB free limit at ${OFFERS} offers. Run the size check and plan the next account move or cleanup."
+            ISSUE=$(gh issue list --label scraper-alert --state open --json number --jq '.[0].number // empty')
+            if [ -n "${ISSUE}" ]; then
+              gh issue comment "${ISSUE}" --body "${MESSAGE}"
+            else
+              gh issue create --title "Scraper D1 size check" --body "${MESSAGE}" --label scraper-alert
+            fi
+            exit 1
+          fi
+          echo "D1 size is within the 500 MB free limit."

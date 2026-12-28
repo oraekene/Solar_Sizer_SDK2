@@ -253,9 +253,29 @@ export function parseTitleSpecs(title: string): SpecMap {
   return specs;
 }
 
-// A title names a panel or a battery. Anything else is not solar hardware.
+// A title names a panel or a battery. Anything else is not phase-one solar
+// hardware. Bundles, generators, storage systems and inverters are excluded
+// before a stray word such as panels can classify them as a panel.
+export function nonProductReason(title: string): 'bundle' | 'wrong_product_type' | null {
+  const text = title.toLowerCase();
+  const hasBattery = /\bbatter(?:y|ies)\b|\baccumulator\b|\b\d{1,4}\s*ah\b/.test(text);
+  if (!hasBattery) {
+    if (/\b(?:solar\s+)?generator\b|\bpower\s+station\b|\benergy\s+storage\s+system\b/.test(text)) {
+      return 'wrong_product_type';
+    }
+    if (/\b(?:hybrid\s+)?inverter\b|\bcharge\s+controller\b|\bstreet\s+light\b/.test(text)) {
+      return 'wrong_product_type';
+    }
+  }
+  if (/\bkit\b|\bbundle\b|\bwith\s+\d+\s+(?:solar\s+)?panels?\b|\bwithout\s+panels?\b|\bno\s+panels?\b|\bfull\s+package\b/.test(text)) {
+    return 'bundle';
+  }
+  return null;
+}
+
 export function productTypeFromTitle(title: string): 'panel' | 'battery' | null {
   const text = title.toLowerCase();
+  if (nonProductReason(title)) return null;
   if (/\bbatter(?:y|ies)\b/.test(text) || /\baccumulator\b/.test(text) || /\b\d{1,4}\s*ah\b/.test(text)) {
     return 'battery';
   }

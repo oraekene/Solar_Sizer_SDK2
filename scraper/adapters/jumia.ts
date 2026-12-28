@@ -6,7 +6,7 @@ import { fetchText } from '../http.ts';
 import { collectImageFacts } from '../image.ts';
 import { DEFAULT_THRESHOLDS } from '../rules.ts';
 import type { Thresholds } from '../rules.ts';
-import { identitySpecsMissing, parseTitleSpecs, productTypeFromTitle } from '../specs.ts';
+import { identitySpecsMissing, nonProductReason, parseTitleSpecs, productTypeFromTitle } from '../specs.ts';
 import type { DiscoveredListing, InStock, PageResult, ScraperOffer, SourceAdapter, TrustTier } from './types.ts';
 import { conditionFromText } from './types.ts';
 
@@ -198,6 +198,7 @@ export function buildOffer(
   const sellerKey = seller['@id'] ?? seller.url ?? seller.name ?? 'unknown';
 
   const notHardware = productType === null;
+  const nonProduct = nonProductReason(title);
 
   // A used listing is archived with its label and never quoted.
   const usedReason =
@@ -211,7 +212,7 @@ export function buildOffer(
         ? 'review_required'
         : 'qualified';
   const reason = notHardware
-    ? 'not_solar_hardware'
+    ? nonProduct ?? 'not_solar_hardware'
     : usedReason
       ? usedReason
       : price === null

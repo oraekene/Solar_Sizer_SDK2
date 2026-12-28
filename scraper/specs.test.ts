@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeSpecs, parseTitleSpecs } from './specs.ts';
+import { nonProductReason, normalizeSpecs, parseTitleSpecs, productTypeFromTitle } from './specs.ts';
 
 test('a rating that cannot be real is taken from the energy and the voltage', () => {
   const specs = normalizeSpecs({
@@ -62,4 +62,16 @@ test('a title rating that agrees with the title energy stays', () => {
   const specs = parseTitleSpecs('48V 200Ah 9.6kWh Lithium Solar Battery');
 
   assert.equal(specs.capacity_ah, 200);
+});
+
+test('a generator or storage system is not a panel even when the title names panels', () => {
+  assert.equal(productTypeFromTitle('Premium 1200W Solar Generator With 2 Solar Panels – PEC'), null);
+  assert.equal(nonProductReason('Premium 1200W Solar Generator With 2 Solar Panels – PEC'), 'wrong_product_type');
+  assert.equal(productTypeFromTitle('Energy Storage System 1500w Without Panels'), null);
+  assert.equal(nonProductReason('Energy Storage System 1500w Without Panels'), 'wrong_product_type');
+});
+
+test('an inverter battery stays a battery', () => {
+  assert.equal(nonProductReason('12V 100Ah Lithium Inverter Battery'), null);
+  assert.equal(productTypeFromTitle('12V 100Ah Lithium Inverter Battery'), 'battery');
 });

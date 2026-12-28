@@ -37,4 +37,8 @@ jobs:
           # Jiji refuses the runner, so the owner machine sweeps Jiji. See
           # docs/scraper-runbook.md Step 4b.
           SCRAPER_SOURCES: jumia,solarshopnigeria
+          # Runner-only budget increase inside the shared D1 cap. The PC Jiji
+          # and backfill scripts keep their lower local budgets.
+          SCRAPER_MAX_CHECKS: '600'
+          SCRAPER_SOURCE_REQUEST_BUDGET: '500'
         run: npm run scraper:sweep

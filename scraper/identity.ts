@@ -19,7 +19,7 @@ export type Identity = {
   product_type: ProductType;
 };
 
-const GENERIC_WORDS = /^(generic|general|unbranded|no name|noname|unbranded product)$/;
+const GENERIC_WORDS = /^(generic|general|unbranded|no name|noname|unbranded product|solar|solar energy|energy|energy storage|energy storage system|battery|solar battery|lithium battery)$/;
 
 export function normalizeText(value: string | null | undefined): string {
   if (!value) return '';
@@ -147,13 +147,41 @@ function familyFacts(productType: ProductType, facts: Record<string, string>): R
   return family;
 }
 
+// A known brand may sit after a number or qualifier, such as "16kwh Ecolion
+// 48v Lithium Batteries". The longest matching alias anywhere in the title
+// wins as the semantic-free brand hint.
+export function brandInTitle(name: string | null | undefined, aliases: AliasTable): string | null {
+  const text = normalizeText(name);
+  if (!text) return null;
+  let best: { canonical: string; length: number } | null = null;
+  for (const [canonical, list] of Object.entries(aliases)) {
+    for (const variant of list) {
+      const key = normalizeText(variant);
+      if (!key) continue;
+      const pattern = new RegExp(`(?:^| )${key}(?: |$)`);
+      if (!pattern.test(text)) continue;
+      if (!best || key.length > best.length) best = { canonical, length: key.length };
+    }
+  }
+  return best?.canonical ?? null;
+}
+
 export function identityOf(
   productType: ProductType,
   specs: Record<string, unknown>,
   name: string | null | undefined,
   aliases: AliasTable,
 ): Identity {
-  const { brand, kind } = brandKey(typeof specs.brand === 'string' ? specs.brand : null, aliases);
+  const rawBrand = typeof specs.brand === 'string' ? specs.brand : null;
+  const fromAttribute = brandKey(rawBrand, aliases);
+  const fromTitle = brandInTitle(name, aliases);
+  // A marketplace brand field can be generic or wrong while the title starts
+  // with a known brand. Keep the known title brand over that weak attribute.
+  const resolved =
+    fromTitle && (fromAttribute.kind !== 'manufacturer' || fromTitle !== fromAttribute.brand)
+      ? { brand: fromTitle, kind: 'manufacturer' as BrandKind }
+      : fromAttribute;
+  const { brand, kind } = resolved;
   const facts = productType === 'panel' ? panelFacts(specs) : batteryFacts(specs);
   const model = modelFromName(name, brand, aliases);
   const family = familyFacts(productType, facts);
