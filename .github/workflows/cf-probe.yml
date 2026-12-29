@@ -1,0 +1,23 @@
+name: Cloudflare account probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check new token access
+        env:
+          CF_TOKEN_NEW: ${{ secrets.CF_TOKEN_NEW }}
+        run: |
+          set -euo pipefail
+          curl -sS -w '\naccounts status %{http_code}\n' -H "Authorization: Bearer ${CF_TOKEN_NEW}" "https://api.cloudflare.com/client/v4/accounts" | head -c 2500
+          echo ""
+          curl -sS -w '\nnew-d1 status %{http_code}\n' -H "Authorization: Bearer ${CF_TOKEN_NEW}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database" | head -c 1500
+          echo ""
+          curl -sS -w '\nold-d1 status %{http_code}\n' -H "Authorization: Bearer ${CF_TOKEN_NEW}" "https://api.cloudflare.com/client/v4/accounts/baadb8542499ad04ed9e0432215f3fb6/d1/database" | head -c 1500
