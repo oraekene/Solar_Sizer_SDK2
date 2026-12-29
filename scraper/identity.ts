@@ -183,7 +183,13 @@ export function identityOf(
       : fromAttribute;
   const { brand, kind } = resolved;
   const facts = productType === 'panel' ? panelFacts(specs) : batteryFacts(specs);
-  const model = modelFromName(name, brand, aliases);
+  // A high-confidence semantic resolution stored on the offer wins over the
+  // title-derived model, so the next rebuild keeps the resolved identity.
+  const resolvedModel =
+    typeof specs.resolved_model === 'string' && specs.resolved_model.trim()
+      ? normalizeText(specs.resolved_model)
+      : null;
+  const model = resolvedModel || modelFromName(name, brand, aliases);
   const family = familyFacts(productType, facts);
   const familyKey = `${brand}|${factString(family)}`;
   const key = `${brand}:${model ?? '*'}|${factString(facts)}`;

@@ -83,6 +83,9 @@ export default function ScraperReview({
   const [busy, setBusy] = useState(false);
   const [editData, setEditData] = useState<Record<string, string>>({});
   const [mergeId, setMergeId] = useState('');
+  const [discoveredBrands, setDiscoveredBrands] = useState<
+    Array<{ slug: string; facet_url: string; root_url: string }>
+  >([]);
 
   const load = useCallback(async () => {
     const headers = { 'x-admin-key': adminKey };
@@ -92,6 +95,11 @@ export default function ScraperReview({
       return;
     }
     setCandidates(await candidateResponse.json());
+    const brandsResponse = await fetch('/api/settings/discovered_brand_paths', { headers });
+    if (brandsResponse.ok) {
+      const stored = (await brandsResponse.json()) as { brands?: Array<{ slug: string; facet_url: string; root_url: string }> } | null;
+      setDiscoveredBrands(stored?.brands ?? []);
+    }
   }, [adminKey]);
 
   useEffect(() => {
@@ -370,6 +378,26 @@ export default function ScraperReview({
         )}
         {message && <span className="text-xs text-stone-500">{message}</span>}
       </div>
+
+      {open && discoveredBrands.length > 0 && (
+        <div className="border-t border-stone-100 px-4 py-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Discovered brand paths awaiting promotion ({discoveredBrands.length})
+          </p>
+          <p className="mt-1 text-xs text-stone-500">
+            Promotion is a watchlist edit after the root-store check. This list is read-only.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {discoveredBrands.slice(0, 40).map((brand) => (
+              <span key={brand.slug} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">
+                <a className="font-bold underline" href={brand.root_url} target="_blank" rel="noreferrer">{brand.slug}</a>
+                {' · '}
+                <a className="underline" href={brand.facet_url} target="_blank" rel="noreferrer">facet</a>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {open && (
         <div className="border-t border-stone-100 overflow-x-auto">

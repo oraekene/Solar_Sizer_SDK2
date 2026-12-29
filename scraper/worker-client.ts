@@ -53,7 +53,7 @@ export type WorkerCandidateRow = {
 
 export type RunReport = {
   run_id: string;
-  kind: 'sweep' | 'discovery' | 'datasheet';
+  kind: 'sweep' | 'discovery' | 'datasheet' | 'semantic';
   status: 'ok' | 'partial' | 'failed';
   sources: string[];
   report: Record<string, unknown>;
