@@ -721,6 +721,8 @@ If the route answers `503`, a Kapso value is missing. If it answers `502`, Kapso
 
 A candidate with no fresh qualified offer is refused with `stale-candidate`. Run the sweep again before publishing in that case.
 
+The same Scraper review panel also carries the operating gates that used to be API-only: host-model merge decisions with a Remove button, recent runs with dead paths, the scraper thresholds form, archived offers with a Promote button, and the 30-offer spot-check scoring form. Brand candidates from facet harvesting are listed there read-only; promotion stays a watchlist edit after the root-store check. Semantic brand and model flags are resolved AI-first by the daily Solar Sizer Semantic Review task at 90 percent confidence or higher, with an image second pass, and only unresolved cases reach this queue.
+
 The spot-check evidence for 2026-12-28 is in `docs/scraper-spot-check-2026-12-28.json`. The 30-offer draw matched price and source name on 30/30, brand on 24/30 and product type on 28/30, below the 90 percent accuracy gate. The rescore with the updated parser is brand 23/30 and classification 30/30.
 
 ## Step 8: Confirm the alert path
