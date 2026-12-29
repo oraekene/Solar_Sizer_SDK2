@@ -22,7 +22,9 @@ jobs:
 
       - name: Export old D1 database
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_NEW }}
+          # The old-account token exports the old database; the new token is
+          # scoped to Animated Snowman and is used for every later step.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: baadb8542499ad04ed9e0432215f3fb6
         run: |
           set -euo pipefail
