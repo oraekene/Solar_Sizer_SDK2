@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "solar-sizer-sdk2",
-      "database_id": "5abe0992-246a-43a9-aaf1-06c89c3d5872",
+      "database_id": "04fdc4ba-69bb-4469-8d5e-dfdca28e8601",
       "migrations_dir": "./migrations"
     }
   ],

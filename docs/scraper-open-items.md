@@ -166,7 +166,7 @@ On 2026-12-28 the sampler is built and the gates can be measured. Coverage is 66
 | Spot check | 30 offers: price 30/30, source name 30/30, brand 24/30, product type 28/30. Evidence: docs/scraper-spot-check-2026-12-28.json. |
 | Gate counts | Coverage 56 of 667 canonical products have two or more qualified offers against 150. Freshness 165 of 754 qualified offers are checked within 48 hours against 95 percent. |
 | Size check trigger | Run `npx wrangler d1 info solar-sizer-sdk2 --json` when offers pass 15,000 and compare the size with the 500 MB free limit. The weekly `scraper-size-check.yml` workflow automates this trigger from 2026-12-28. |
-| Account move | On 2026-12-28 the old D1 export was backed up and a new `solar-sizer-sdk2` copy was imported into Animated Snowman with 7,218 offers, 2,467 candidates, 7,109 queue rows and 104 run reports. The live switch awaits an Animated Snowman API token; the new Worker URL will be `https://sdk2.animated-snowman.workers.dev`. |
+| Account move | Switched on 2026-12-29: a fresh old-account export was imported into Animated Snowman database `04fdc4ba-69bb-4469-8d5e-dfdca28e8601`, the Worker was deployed at `https://sdk2.animated-snowman.workers.dev`, its admin secret was set and its dashboard verified. GitHub secrets and `wrangler.jsonc` now point at Animated Snowman. The old account is retained as rollback. |
 
 ## 11. The first backfill batch on 2026-11-18
 
