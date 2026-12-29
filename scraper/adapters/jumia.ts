@@ -42,6 +42,30 @@ export function listingIdFromUrl(url: string): string {
   return match ? match[1] : url;
 }
 
+const FACET_SKIP = new Set(['generic', 'general', 'led', 'official-store']);
+
+// The brand facet links on a category page name every brand the site carries
+// for that category. Harvesting them costs no extra request, so a brand that
+// appears later shows up in the run report without a watchlist edit first.
+export function parseBrandFacets(html: string, prefix = '/solar-panels/'): string[] {
+  const slugs = new Set<string>();
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`${escaped}([a-z0-9-]+)/`, 'g');
+  for (const match of html.matchAll(pattern)) {
+    const slug = match[1];
+    if (FACET_SKIP.has(slug) || slug.startsWith('brand-')) continue;
+    slugs.add(slug);
+  }
+  // Some category pages embed the facet links as bare paths in scripts.
+  const bare = new RegExp(`${escaped}([a-z0-9-]+)(?=["'\\s<>])`, 'g');
+  for (const match of html.matchAll(bare)) {
+    const slug = match[1];
+    if (FACET_SKIP.has(slug) || slug.startsWith('brand-')) continue;
+    slugs.add(slug);
+  }
+  return [...slugs].sort();
+}
+
 // The category page holds one card per product. The card has the address, the
 // name, the price and the review rating.
 export function parseCategoryPage(html: string): DiscoveredListing[] {
@@ -262,7 +286,13 @@ export async function crawlCategory(url: string): Promise<PageResult<DiscoveredL
   if (response.status !== 200) {
     return { value: null, status: response.status, error: response.error ?? `status ${response.status}` };
   }
-  return { value: parseCategoryPage(response.html), status: response.status };
+  const path = new URL(url).pathname;
+  const prefix = path.endsWith('/') ? path : `${path}/`;
+  return {
+    value: parseCategoryPage(response.html),
+    status: response.status,
+    brandSlugs: parseBrandFacets(response.html, prefix),
+  };
 }
 
 export async function crawlProduct(

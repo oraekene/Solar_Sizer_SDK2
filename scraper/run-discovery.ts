@@ -66,6 +66,21 @@ async function main(): Promise<void> {
   const changed: OfferPayload[] = [];
   const skipped: Array<{ id: string; reason: string }> = [];
   const deadPaths: Array<{ id: string; reason: string }> = [];
+  // Brand slugs already named by the watchlist, from its paths and aliases.
+  // A harvested slug outside this set is a candidate for promotion, never an
+  // automatic watchlist edit.
+  const knownSlugs = new Set<string>();
+  for (const brand of [
+    ...(watchlist.brand_paths?.jumia_panels ?? []),
+    ...(watchlist.brand_paths?.jumia_batteries ?? []),
+  ]) {
+    knownSlugs.add(brand.brand.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+    for (const pattern of brand.paths && brand.paths.length > 0 ? brand.paths : [brand.path]) {
+      for (const part of pattern.split('/')) if (part) knownSlugs.add(part);
+    }
+  }
+  for (const canonical of Object.keys(watchlist.aliases ?? {})) knownSlugs.add(canonical);
+  const discoveredBrands = new Map<string, { slug: string; facet_url: string; root_url: string }>();
   let pages = 0;
 
   for (const path of paths) {
@@ -84,6 +99,17 @@ async function main(): Promise<void> {
     const visitPage = async (page: number): Promise<PageOutcome> => {
       const category = await adapter.crawlCategory(path.url, { page });
       pages += 1;
+      for (const slug of category.brandSlugs ?? []) {
+        if (knownSlugs.has(slug)) continue;
+        const key = `${path.site}:${slug}`;
+        if (!discoveredBrands.has(key)) {
+          discoveredBrands.set(key, {
+            slug,
+            facet_url: `${new URL(path.url).origin}${new URL(path.url).pathname}${slug}/`,
+            root_url: `${new URL(path.url).origin}/${slug}/`,
+          });
+        }
+      }
       if (!category.value) {
         if (category.status === 404) {
           deadPaths.push({ id: path.url, reason: category.error ?? `status ${category.status}` });
@@ -195,6 +221,14 @@ async function main(): Promise<void> {
     await client.saveSetting('discovery_page_cursor', cursor);
   }
 
+  const discoveredList = [...discoveredBrands.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+  if (discoveredList.length > 0) {
+    await client.saveSetting('discovered_brand_paths', {
+      at: new Date().toISOString(),
+      brands: discoveredList,
+    });
+  }
+
   const changedKeys = new Set(changed.map((offer) => offerKey(offer)));
   const pool: OfferPayload[] = [
     ...previous.filter((row) => !changedKeys.has(row.id)).map(rowToPayload),
@@ -222,6 +256,7 @@ async function main(): Promise<void> {
     found: changed.length,
     skipped,
     dead_paths: deadPaths,
+    discovered_brand_paths: discoveredList,
     candidates: rebuilt.candidates,
     published: rebuilt.published,
     excluded: rebuilt.excluded,

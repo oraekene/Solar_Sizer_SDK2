@@ -54,6 +54,8 @@ export type PageResult<T> = {
   value: T | null;
   status: number;
   error?: string;
+  /** Brand facet slugs named anywhere on the category page, when present. */
+  brandSlugs?: string[];
 };
 
 export type SourceAdapter = {

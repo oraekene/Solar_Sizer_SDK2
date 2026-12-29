@@ -5,7 +5,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { DEFAULT_THRESHOLDS } from '../rules.ts';
-import { buildOffer, isGonePage, listingIdFromUrl, parseCategoryPage, parseJsonLd, productImageUrl } from './jumia.ts';
+import {
+  buildOffer,
+  isGonePage,
+  listingIdFromUrl,
+  parseBrandFacets,
+  parseCategoryPage,
+  parseJsonLd,
+  productImageUrl,
+} from './jumia.ts';
 
 const fixture = (name: string) => fs.readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -76,6 +84,17 @@ test("Jumia's own store is a verified seller", () => {
     },
   };
   assert.equal(buildOffer(ownStore, PANEL_URL).trust_tier, 'verified');
+});
+
+test('brand facet slugs are harvested from a category page', () => {
+  const html = [
+    '<a href="/solar-panels/jinko/#catalog-listing">Jinko</a>',
+    '<a href="/solar-panels/generic/#catalog-listing">Generic</a>',
+    '<a href="/solar-panels/brand-bluetti/#catalog-listing">Bluetti</a>',
+    '<a href="/solar-panels/longi/#catalog-listing">Longi</a>',
+    '<a href="/solar-panels/longi/#catalog-listing">Longi again</a>',
+  ].join('');
+  assert.deepEqual(parseBrandFacets(html), ['jinko', 'longi']);
 });
 
 test('a marketplace vendor page is not a verification badge', () => {
