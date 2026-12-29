@@ -1,8 +1,22 @@
 // Merged App.tsx (best of v1 + v2)
 import { useState, useMemo, useEffect, useRef, ChangeEvent, ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import {
+  createBrandDoc,
+  drawCover,
+  drawContinuationHeader,
+  ensureSpace,
+  sectionHeading,
+  bodyText,
+  brandTable,
+  statCards,
+  callout,
+  loadBarChart,
+  saveBrandPdf,
+  naira,
+  PDF_MARGIN,
+  PDF_COLORS,
+} from "./utils/pdfBrand";
 import { 
   Sun, 
   Battery as BatteryIcon, 
@@ -75,7 +89,7 @@ import {
 } from "./types";
 import { buildCombinations, calculateUserNeeds, estimateBundleSplit, marginFor } from "./utils/solarCalculator";
 import { productHardware, isAllInOneProduct } from "./utils/productHardware";
-import { INVERTERS as DEFAULT_INVERTERS, PANELS as DEFAULT_PANELS, BATTERIES as DEFAULT_BATTERIES, POWERSTATIONS, CHARGE_CONTROLLERS, WIRING as DEFAULT_WIRING, WIRING_CATEGORY_LABELS, WIRING_SPEC_FIELDS, WIRING_OPTIONAL_BY_DEFAULT, PRODUCT_TYPE_FILTERS, INTERNET_DEVICE_CLASSES, INTERNET_DEVICE_CLASS_LABELS } from "./constants";
+import { INVERTERS as DEFAULT_INVERTERS, PANELS as DEFAULT_PANELS, BATTERIES as DEFAULT_BATTERIES, POWERSTATIONS, CHARGE_CONTROLLERS, WIRING as DEFAULT_WIRING, WIRING_CATEGORY_LABELS, WIRING_SPEC_FIELDS, WIRING_OPTIONAL_BY_DEFAULT, PRODUCT_TYPE_FILTERS, INTERNET_DEVICE_CLASSES, INTERNET_DEVICE_CLASS_LABELS, LOCATION_PSH } from "./constants";
 import { sizeWiring, normalizeWiringSpecs, specNumber, flattenSpec, PV_ONLY_CATEGORIES } from "./utils/wiringSizer";
 import InteractiveBridge from "./components/InteractiveBridge";
 import ScraperReview from "./components/ScraperReview";
@@ -395,30 +409,23 @@ const CatalogCard = ({
   badge?: ReactNode;
   children?: ReactNode;
 }) => (
-  <motion.div
-    layout
-    initial={{ opacity: 0, y: 14 }}
-    animate={{ opacity: 1, y: 0 }}
-    className="group relative flex flex-col bg-white rounded-3xl border border-stone-200 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-stone-300 transition-all duration-300"
-  >
-    <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-600 via-emerald-400 to-amber-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-    <div className="p-6 flex-1">
-      <div className="flex justify-between items-start gap-3 mb-4">
-        {badge ?? (
-          <div className="flex gap-1 flex-wrap">
-            {product.tags.map((tag) => (
-              <span key={`${product.id}-${tag}`} className="px-2 py-0.5 bg-stone-100 text-stone-500 text-[9px] font-black uppercase rounded-md">
-                {tag}
-              </span>
-            ))}
-          </div>
-        )}
+  <article className="product-row">
+    <div className="product-info">
+      {badge ?? (
+        <p className="product-tags">
+          {product.tags.filter((tag) => tag !== "solar").join(", ")}
+        </p>
+      )}
+      <div className="flex items-start justify-between gap-3">
+        <h3>{product.name}</h3>
         {isDeveloper && (
           <div className="flex items-center gap-1 shrink-0">
             {onEdit && (
               <button
+                type="button"
                 onClick={onEdit}
-                className="p-1.5 text-stone-300 hover:text-emerald-600 transition-colors"
+                className="icon-plain"
+                aria-label={`Edit ${product.name}`}
                 title="Edit product"
               >
                 <Settings className="w-4 h-4" />
@@ -426,8 +433,10 @@ const CatalogCard = ({
             )}
             {onDelete && (
               <button
+                type="button"
                 onClick={onDelete}
-                className="p-1.5 text-stone-300 hover:text-red-600 transition-colors"
+                className="icon-plain danger"
+                aria-label={`Delete ${product.name}`}
                 title="Delete product"
               >
                 <Trash2 className="w-4 h-4" />
@@ -436,43 +445,36 @@ const CatalogCard = ({
           </div>
         )}
       </div>
-      <h3 className="text-lg font-black text-stone-900 leading-snug mb-2 break-words">{product.name}</h3>
-      <p className="text-sm text-stone-500 leading-relaxed line-clamp-2">{product.description}</p>
+      <p className="product-desc">{product.description}</p>
       {children}
     </div>
-    <div className="p-5 bg-stone-50 border-t border-stone-100 flex items-center justify-between gap-3">
+    <div className="product-buy">
       <div>
-        <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Starting From</p>
-        <p className="text-xl font-black text-stone-900">₦{product.price.toLocaleString()}</p>
+        <p className="cost-label">Starting price</p>
+        <p className="product-price">₦{product.price.toLocaleString()}</p>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <button
-          onClick={onView}
-          className="px-3 py-2 bg-white text-stone-700 border border-stone-200 text-xs font-bold rounded-xl hover:bg-stone-100 transition-all"
-        >
-          View Specs
+      <div className="product-actions">
+        <button type="button" onClick={onView} className="btn btn-outline btn-sm">
+          View specs
         </button>
-        <button
-          onClick={onBuy}
-          className="px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition-all flex items-center gap-1.5"
-        >
-          <ShoppingCart className="w-3.5 h-3.5" /> Buy
+        <button type="button" onClick={onBuy} className="btn btn-ink btn-sm">
+          <ShoppingCart className="w-4 h-4" /> Buy
         </button>
       </div>
     </div>
-  </motion.div>
+  </article>
 );
 
-/** A category section header with a thin rule under it. */
+/** Section title shared by the catalog and internet pages. */
 const SectionHeading = ({ label, count, desc }: { label: string; count: number; desc?: string }) => (
-  <div className="flex items-baseline gap-3 mb-6 pb-4 border-b border-stone-200">
-    <h3 className="text-xl font-black tracking-tight text-stone-900">{label}</h3>
-    <span className="text-xs font-bold text-stone-400">{count} item{count === 1 ? "" : "s"}</span>
-    {desc && <p className="text-sm text-stone-500 ml-auto hidden lg:block text-right">{desc}</p>}
+  <div className="section-head">
+    <h2>{label}</h2>
+    <span className="section-count">{count} item{count === 1 ? "" : "s"}</span>
+    {desc && <p className="section-desc">{desc}</p>}
   </div>
 );
 
-/** One internet device card. Shares the catalog card look. */
+/** One internet device, shown as a catalog row. */
 const InternetDeviceCard = ({
   device,
   onView,
@@ -484,48 +486,31 @@ const InternetDeviceCard = ({
 }) => {
   const deviceClass = device.specs?.device_class;
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="group relative flex flex-col bg-white rounded-3xl border border-stone-200 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1 hover:border-stone-300 transition-all duration-300"
-    >
-      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-sky-400 to-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-      <div className="p-6 flex-1">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <span className="px-3 py-1 bg-blue-50 text-blue-600 text-[10px] font-black uppercase rounded-full border border-blue-100">
-            {deviceClass ? INTERNET_DEVICE_CLASS_LABELS[deviceClass] ?? deviceClass : "Internet Device"}
-          </span>
-          <div className="text-right shrink-0">
-            <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Starting From</p>
-            <p className="text-xl font-black text-stone-900">
-              {device.price ? `₦${device.price.toLocaleString()}` : "On request"}
-            </p>
-          </div>
-        </div>
-        <h3 className="text-lg font-black text-stone-900 leading-snug mb-2 break-words">{device.name}</h3>
-        <p className="text-sm text-stone-500 leading-relaxed">
-          Standard {device.name} for high-speed connectivity.
+    <article className="product-row">
+      <div className="product-info">
+        <p className="product-tags">
+          {deviceClass ? INTERNET_DEVICE_CLASS_LABELS[deviceClass] ?? deviceClass : "Internet device"}
         </p>
-        <div className="flex items-center gap-2 text-xs font-bold text-stone-400 mt-4">
-          <Zap className="w-4 h-4" /> {device.default_watts}W Consumption
+        <h3>{device.name}</h3>
+        <p className="product-desc">
+          Runs on {device.default_watts} W and draws about {(device.default_watts / 1000).toFixed(2)} kWh for every 10 hours of use.
+        </p>
+      </div>
+      <div className="product-buy">
+        <div>
+          <p className="cost-label">Price</p>
+          <p className="product-price">{device.price ? `₦${device.price.toLocaleString()}` : "On request"}</p>
+        </div>
+        <div className="product-actions">
+          <button type="button" onClick={onView} className="btn btn-outline btn-sm">
+            View specs
+          </button>
+          <button type="button" onClick={onBuy} className="btn btn-ink btn-sm">
+            {device.price ? <><ShoppingCart className="w-4 h-4" /> Buy</> : "Ask for price"}
+          </button>
         </div>
       </div>
-      <div className="p-5 bg-stone-50 border-t border-stone-100 flex items-center gap-2">
-        <button
-          onClick={onView}
-          className="flex-1 bg-white text-stone-700 border border-stone-200 py-2.5 rounded-2xl text-xs font-bold hover:bg-stone-100 transition-all"
-        >
-          View Specs
-        </button>
-        <button
-          onClick={onBuy}
-          className="flex-1 bg-emerald-600 text-white py-2.5 rounded-2xl text-xs font-bold hover:bg-emerald-700 transition-all flex items-center justify-center gap-1.5"
-        >
-          <ShoppingCart className="w-3.5 h-3.5" /> Buy
-        </button>
-      </div>
-    </motion.div>
+    </article>
   );
 };
 
@@ -547,11 +532,11 @@ const DraftGroup = ({
   }[];
 }) => (
   <div className="space-y-2">
-    <p className="text-[10px] font-black uppercase tracking-wider text-stone-400">{title}</p>
+    <p className="text-xs font-bold text-stone-400">{title}</p>
     <div className="grid grid-cols-2 gap-3">
       {fields.map((field) => (
         <div key={field.label} className={field.span ? "col-span-2" : ""}>
-          <label className="block text-xs font-bold uppercase text-stone-500 mb-1">{field.label}</label>
+          <label className="block text-xs font-bold text-stone-500 mb-1">{field.label}</label>
           <input
             type={field.type ?? "text"}
             step={field.step}
@@ -616,9 +601,9 @@ const TipLayer = ({ tip }: { tip: { text: string; x: number; y: number } | null 
 };
 
 const DEFAULT_PDF_SETTINGS: PDFSettings = {
-  quoteTitle: "SOLARSIZER PRO QUOTE",
+  quoteTitle: "SolarSizer Pro quote",
   quotePrefix: "QT",
-  footerLine1: "Thank you for choosing SolarSizer Pro!",
+  footerLine1: "Prepared with SolarSizer Pro.",
   footerLine2: "This quote is valid for 14 days.",
   vatPercent: 7.5,
 };
@@ -906,7 +891,7 @@ const InternetDeviceModal = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 overflow-y-auto"
       onClick={onClose}
     >
       <motion.div
@@ -919,16 +904,16 @@ const InternetDeviceModal = ({
         <div className="p-6 border-b border-stone-100 flex items-start justify-between gap-4 shrink-0">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-[10px] font-black uppercase rounded-full border border-blue-100">
+              <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs font-bold rounded-full border border-blue-100">
                 {deviceClass}
               </span>
               {device.tags.map((tag) => (
-                <span key={tag} className="px-2 py-0.5 bg-stone-100 text-stone-500 text-[9px] font-black uppercase rounded-md">
+                <span key={tag} className="px-2 py-0.5 bg-stone-100 text-stone-500 text-xs font-bold rounded-md">
                   {tag}
                 </span>
               ))}
             </div>
-            <h2 className="text-2xl font-black text-stone-900">{device.name}</h2>
+            <h2 className="text-2xl font-bold text-stone-900">{device.name}</h2>
             <p className="text-sm text-stone-500 mt-1">
               {device.price ? `Starting from ₦${device.price.toLocaleString()}` : "Price on request"}
             </p>
@@ -940,7 +925,7 @@ const InternetDeviceModal = ({
 
         <div className="p-6 space-y-6 overflow-y-auto">
           <section>
-            <h3 className="text-xs font-black uppercase tracking-wider text-stone-400 mb-3">Power Profile</h3>
+            <h3 className="text-xs font-bold text-stone-400 mb-3">Power Profile</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { label: "Continuous draw", value: `${watts}W`, note: "Rated load" },
@@ -949,34 +934,34 @@ const InternetDeviceModal = ({
                 { label: "Solar input", value: `${solarW}W`, note: "PV to refill daily use" },
               ].map((stat) => (
                 <div key={stat.label} className="p-3 bg-stone-50 rounded-2xl border border-stone-100">
-                  <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">{stat.label}</p>
-                  <p className="text-lg font-black text-stone-900">{stat.value}</p>
-                  <p className="text-[10px] text-stone-400">{stat.note}</p>
+                  <p className="text-xs font-bold text-stone-400">{stat.label}</p>
+                  <p className="text-lg font-bold text-stone-900">{stat.value}</p>
+                  <p className="text-xs text-stone-400">{stat.note}</p>
                 </div>
               ))}
             </div>
             <div className="grid grid-cols-3 gap-2 mt-2">
               {[6, 12, 24].map((hours) => (
                 <div key={hours} className="p-2 bg-stone-50 rounded-xl border border-stone-100 text-center">
-                  <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">{hours}h runtime</p>
-                  <p className="text-sm font-black text-stone-900">{batteryFor(hours)}Wh</p>
+                  <p className="text-xs font-bold text-stone-400">{hours}h runtime</p>
+                  <p className="text-sm font-bold text-stone-900">{batteryFor(hours)}Wh</p>
                 </div>
               ))}
             </div>
-            <p className="text-[10px] text-stone-400 mt-2">Battery sizes assume 80% usable depth on a lithium bank.</p>
+            <p className="text-xs text-stone-400 mt-2">Battery sizes assume 80% usable depth on a lithium bank.</p>
           </section>
 
           {product?.combination_data?.component_specs?.length ? (
             <section>
-              <h3 className="text-xs font-black uppercase tracking-wider text-stone-400 mb-3">Included Hardware</h3>
+              <h3 className="text-xs font-bold text-stone-400 mb-3">Included Hardware</h3>
               <div className="space-y-2">
                 {product.combination_data.component_specs.map((spec, index) => (
                   <div key={`${spec.role}-${index}`} className="flex items-center justify-between gap-3 p-3 bg-stone-50 rounded-2xl border border-stone-100">
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-stone-900 break-words">{spec.name}</p>
-                      <p className="text-[10px] font-black uppercase tracking-wider text-stone-400">{spec.role} · qty {spec.quantity}</p>
+                      <p className="text-xs font-bold text-stone-400">{spec.role}, qty {spec.quantity}</p>
                     </div>
-                    <div className="text-right text-[11px] text-stone-500 shrink-0">
+                    <div className="text-right text-xs text-stone-500 shrink-0">
                       {Object.entries(spec.specs ?? {}).slice(0, 2).map(([key, value]) => (
                         <p key={key}>{key}: {String(value)}</p>
                       ))}
@@ -988,7 +973,7 @@ const InternetDeviceModal = ({
           ) : null}
 
           <section>
-            <h3 className="text-xs font-black uppercase tracking-wider text-stone-400 mb-3">Device Traits</h3>
+            <h3 className="text-xs font-bold text-stone-400 mb-3">Device Traits</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-stone-600">
               {traits.map((trait) => (
                 <div key={trait.label} className="flex justify-between gap-4 p-2 bg-stone-50 rounded-lg">
@@ -1001,7 +986,7 @@ const InternetDeviceModal = ({
 
           {needsRouter && pairableRouters.length > 0 && (
             <section>
-              <h3 className="text-xs font-black uppercase tracking-wider text-stone-400 mb-1">Pairs With</h3>
+              <h3 className="text-xs font-bold text-stone-400 mb-1">Pairs With</h3>
               <p className="text-xs text-stone-500 mb-3">
                 A {deviceClass.toLowerCase()} has no internet link of its own. Add one of these routers to complete the setup.
               </p>
@@ -1014,7 +999,7 @@ const InternetDeviceModal = ({
                         {router.specs?.device_class
                           ? INTERNET_DEVICE_CLASS_LABELS[router.specs.device_class] ?? router.specs.device_class
                           : "Router"}
-                        {" · "}
+                        {", "}
                         {router.default_watts}W
                       </p>
                     </div>
@@ -1024,7 +1009,7 @@ const InternetDeviceModal = ({
                       </span>
                       <button
                         onClick={() => onBuyDevice(router)}
-                        className="px-3 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded-lg hover:bg-emerald-700 transition-all flex items-center gap-1"
+                        className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 transition-colors flex items-center gap-1"
                       >
                         <ShoppingCart className="w-3 h-3" /> Buy
                       </button>
@@ -1036,7 +1021,7 @@ const InternetDeviceModal = ({
           )}
 
           <section>
-            <h3 className="text-xs font-black uppercase tracking-wider text-stone-400 mb-1">Recommended Solar Power Source</h3>
+            <h3 className="text-xs font-bold text-stone-400 mb-1">Recommended Solar Power Source</h3>
             <p className="text-xs text-stone-500 mb-3">
               Sized for at least {peakW}W peak output, {nightWh}Wh of overnight storage and {solarW}W of solar input. Pure sine wave output protects radio and router components.
             </p>
@@ -1055,13 +1040,13 @@ const InternetDeviceModal = ({
                   <div key={ps.id} className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-stone-200">
                     <div className="min-w-0">
                       <p className="font-bold text-sm text-stone-900 break-words">{ps.name}</p>
-                      <p className="text-xs text-stone-500">{ps.capacity_wh}Wh · {ps.max_output_w}W out · {ps.max_pv_input_w}W PV in</p>
+                      <p className="text-xs text-stone-500">{ps.capacity_wh}Wh, {ps.max_output_w}W out, {ps.max_pv_input_w}W PV in</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-bold text-emerald-600">₦{ps.price.toLocaleString()}</span>
                       <button
                         onClick={() => onBuy(powerstationAsProduct(ps))}
-                        className="px-3 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded-lg hover:bg-emerald-700 transition-all flex items-center gap-1"
+                        className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 transition-colors flex items-center gap-1"
                       >
                         <ShoppingCart className="w-3 h-3" /> Buy
                       </button>
@@ -1078,7 +1063,7 @@ const InternetDeviceModal = ({
                       <span className="font-bold text-emerald-600">₦{p.price.toLocaleString()}</span>
                       <button
                         onClick={() => onBuy(p)}
-                        className="px-3 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded-lg hover:bg-emerald-700 transition-all flex items-center gap-1"
+                        className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 transition-colors flex items-center gap-1"
                       >
                         <ShoppingCart className="w-3 h-3" /> Buy
                       </button>
@@ -1223,7 +1208,7 @@ function ComparisonModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-stone-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-stone-900/80 z-50 flex items-center justify-center p-4">
       <motion.div 
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1231,7 +1216,7 @@ function ComparisonModal({
       >
         <div className="p-8 border-b border-stone-100 flex items-center justify-between bg-stone-50">
           <div>
-            <h2 className="text-3xl font-black text-stone-900 flex items-center gap-3">
+            <h2 className="text-3xl font-bold text-stone-900 flex items-center gap-3">
               <Scale className="w-8 h-8 text-emerald-600" /> System Comparison
             </h2>
             <p className="text-stone-500 font-medium">Comparing {systems.length} Solar Setups vs. {selectedGen.name}</p>
@@ -1239,58 +1224,58 @@ function ComparisonModal({
           <div className="flex items-center gap-4">
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-3 px-4 py-2 bg-white rounded-2xl border border-stone-200 shadow-sm">
-                <span className="text-[10px] font-bold text-stone-500 uppercase tracking-wider">I already own this generator</span>
+                <span className="text-xs font-bold text-stone-500 ">I already own this generator</span>
                 <button
                   onClick={() => setHasGenerator(!hasGenerator)}
-                  className={`w-12 h-6 rounded-full transition-all relative ${hasGenerator ? 'bg-emerald-600' : 'bg-stone-200'}`}
+                  className={`w-12 h-6 rounded-full transition-colors relative ${hasGenerator ? 'bg-emerald-600' : 'bg-stone-200'}`}
                 >
-                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${hasGenerator ? 'left-7' : 'left-1'}`} />
+                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-colors ${hasGenerator ? 'left-7' : 'left-1'}`} />
                 </button>
               </div>
               <div className="flex items-center gap-3 px-4 py-2 bg-white rounded-2xl border border-stone-200 shadow-sm">
-                <span className="text-[10px] font-bold text-stone-500 uppercase tracking-wider">Show Grid Power column</span>
+                <span className="text-xs font-bold text-stone-500 ">Show Grid Power column</span>
                 <button
                   onClick={() => setHasGrid(!hasGrid)}
-                  className={`w-12 h-6 rounded-full transition-all relative ${hasGrid ? 'bg-emerald-600' : 'bg-stone-200'}`}
+                  className={`w-12 h-6 rounded-full transition-colors relative ${hasGrid ? 'bg-emerald-600' : 'bg-stone-200'}`}
                 >
-                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${hasGrid ? 'left-7' : 'left-1'}`} />
+                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-colors ${hasGrid ? 'left-7' : 'left-1'}`} />
                 </button>
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-sm">
-                  <span className="text-[10px] font-bold text-stone-400 uppercase">Hrs/Day</span>
+                  <span className="text-xs font-bold text-stone-400 ">Hrs/Day</span>
                   <input
                     type="number"
                     min="1"
                     max="24"
                     value={genHours}
                     onChange={(e) => setGenHours(Number(e.target.value))}
-                    className="w-12 text-xs font-bold text-stone-700 outline-none"
+                    className="w-12 text-xs font-bold text-stone-700 "
                   />
                 </div>
                 <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-sm">
-                  <span className="text-[10px] font-bold text-stone-400 uppercase">₦/L</span>
+                  <span className="text-xs font-bold text-stone-400 ">₦/L</span>
                   <input
                     type="number"
                     value={fuelPrice}
                     onChange={(e) => setFuelPriceOverride(Number(e.target.value))}
-                    className="w-20 text-xs font-bold text-stone-700 outline-none"
+                    className="w-20 text-xs font-bold text-stone-700 "
                   />
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-sm">
-                  <span className="text-[10px] font-bold text-stone-400 uppercase">₦/kWh</span>
+                  <span className="text-xs font-bold text-stone-400 ">₦/kWh</span>
                   <input
                     type="number"
                     min="0"
                     value={gridPerKwh}
                     onChange={(e) => setGridPerKwh(Number(e.target.value))}
-                    className="w-20 text-xs font-bold text-stone-700 outline-none"
+                    className="w-20 text-xs font-bold text-stone-700 "
                   />
                 </div>
                 <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-stone-200 shadow-sm">
-                  <span className="text-[10px] font-bold text-stone-400 uppercase">kWh/Day</span>
+                  <span className="text-xs font-bold text-stone-400 ">kWh/Day</span>
                   <input
                     type="number"
                     min="0"
@@ -1300,7 +1285,7 @@ function ComparisonModal({
                       const v = Number(e.target.value);
                       setGridKwhOverride(v === gridDailyKwh ? null : v);
                     }}
-                    className="w-20 text-xs font-bold text-stone-700 outline-none"
+                    className="w-20 text-xs font-bold text-stone-700 "
                   />
                 </div>
               </div>
@@ -1308,19 +1293,19 @@ function ComparisonModal({
             <div className="flex items-center gap-2">
               <button 
                 onClick={exportToPDF}
-                className="flex items-center gap-2 px-4 py-2.5 bg-stone-100 text-stone-600 rounded-2xl font-bold hover:bg-stone-200 transition-all border border-stone-200"
+                className="flex items-center gap-2 px-4 py-2.5 bg-stone-100 text-stone-600 rounded-2xl font-bold hover:bg-stone-200 transition-colors border border-stone-200"
               >
                 <Download className="w-5 h-5" /> PDF
               </button>
               {onSave && (
                 <button 
                   onClick={onSave}
-                  className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-2xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-600/20"
+                  className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-2xl font-bold hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-600/20"
                 >
                   <Save className="w-5 h-5" /> Save
                 </button>
               )}
-              <button onClick={onClose} className="p-3 bg-white hover:bg-stone-100 rounded-2xl transition-all shadow-sm border border-stone-200">
+              <button onClick={onClose} className="p-3 bg-white hover:bg-stone-100 rounded-2xl transition-colors shadow-sm border border-stone-200">
                 <X className="w-6 h-6" />
               </button>
             </div>
@@ -1332,21 +1317,21 @@ function ComparisonModal({
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <th className="text-left p-4 bg-stone-50 rounded-tl-2xl border-b border-stone-200 text-xs font-bold uppercase tracking-widest text-stone-400">Feature</th>
+                  <th className="text-left p-4 bg-stone-50 rounded-tl-2xl border-b border-stone-200 text-xs font-bold text-stone-400">Feature</th>
                   {systems.map((s, i) => (
-                    <th key={getSystemKey(s, i)} className="text-center p-4 bg-stone-50 border-b border-stone-200 text-sm font-black text-stone-900">
+                    <th key={getSystemKey(s, i)} className="text-center p-4 bg-stone-50 border-b border-stone-200 text-sm font-bold text-stone-900">
                       Option {i + 1}
-                      <div className="text-[10px] font-bold text-emerald-600 uppercase mt-1">{s.inverter.split(' ')[0]}</div>
+                      <div className="text-xs font-bold text-emerald-600 mt-1">{s.inverter.split(' ')[0]}</div>
                     </th>
                   ))}
-                  <th className="text-center p-4 bg-red-50 border-b border-red-100 text-sm font-black text-red-900 rounded-tr-2xl">
+                  <th className="text-center p-4 bg-red-50 border-b border-red-100 text-sm font-bold text-red-900 rounded-tr-2xl">
                     Generator
-                    <div className="text-[10px] font-bold text-red-600 uppercase mt-1">{selectedGen.capacity_va >= 1000 ? (selectedGen.capacity_va/1000).toFixed(1) + 'kVA' : selectedGen.capacity_va + 'VA'}</div>
+                    <div className="text-xs font-bold text-red-600 mt-1">{selectedGen.capacity_va >= 1000 ? (selectedGen.capacity_va/1000).toFixed(1) + 'kVA' : selectedGen.capacity_va + 'VA'}</div>
                   </th>
                   {hasGrid && (
-                    <th className="text-center p-4 bg-amber-50 border-b border-amber-100 text-sm font-black text-amber-900 rounded-tr-2xl">
+                    <th className="text-center p-4 bg-amber-50 border-b border-amber-100 text-sm font-bold text-amber-900 rounded-tr-2xl">
                       Grid Power
-                      <div className="text-[10px] font-bold text-amber-600 uppercase mt-1">{gridPerKwh} ₦/kWh</div>
+                      <div className="text-xs font-bold text-amber-600 mt-1">{gridPerKwh} ₦/kWh</div>
                     </th>
                   )}
                 </tr>
@@ -1355,9 +1340,9 @@ function ComparisonModal({
                 <tr className="border-b border-stone-50">
                   <td className="p-4 font-bold text-stone-600 text-sm">Initial Cost</td>
                   {systems.map((s, i) => (
-                    <td key={getSystemKey(s, i)} className="p-4 text-center font-black text-stone-900">₦{s.total_price.toLocaleString()}</td>
+                    <td key={getSystemKey(s, i)} className="p-4 text-center font-bold text-stone-900">₦{s.total_price.toLocaleString()}</td>
                   ))}
-                  <td className="p-4 text-center font-black text-red-600">
+                  <td className="p-4 text-center font-bold text-red-600">
                     {initialCost === 0 ? (
                       <span className="text-emerald-600">Owned</span>
                     ) : (
@@ -1365,27 +1350,27 @@ function ComparisonModal({
                     )}
                   </td>
                   {hasGrid && (
-                    <td className="p-4 text-center font-black text-amber-600">N/A <span className="text-[10px] opacity-60">(Grid Tie)</span></td>
+                    <td className="p-4 text-center font-bold text-amber-600">N/A <span className="text-xs opacity-60">(Grid Tie)</span></td>
                   )}
                 </tr>
                 <tr className="border-b border-stone-50 bg-stone-50/30">
                   <td className="p-4 font-bold text-stone-600 text-sm">Monthly Running Cost</td>
                   {systems.map((s, i) => (
-                    <td key={getSystemKey(s, i)} className="p-4 text-center font-medium text-emerald-600">₦0 <span className="text-[10px] opacity-60">(Free Sun)</span></td>
+                    <td key={getSystemKey(s, i)} className="p-4 text-center font-medium text-emerald-600">₦0 <span className="text-xs opacity-60">(Free Sun)</span></td>
                   ))}
-                  <td className="p-4 text-center font-black text-red-600">₦{monthlyTotal.toLocaleString()}</td>
+                  <td className="p-4 text-center font-bold text-red-600">₦{monthlyTotal.toLocaleString()}</td>
                   {hasGrid && (
-                    <td className="p-4 text-center font-black text-amber-600">₦{gridMonthlyCost.toLocaleString()}</td>
+                    <td className="p-4 text-center font-bold text-amber-600">₦{gridMonthlyCost.toLocaleString()}</td>
                   )}
                 </tr>
                 <tr className="border-b border-stone-50">
                   <td className="p-4 font-bold text-stone-600 text-sm">5-Year Total Cost</td>
                   {systems.map((s, i) => (
-                    <td key={getSystemKey(s, i)} className="p-4 text-center font-black text-stone-900">₦{s.total_price.toLocaleString()}</td>
+                    <td key={getSystemKey(s, i)} className="p-4 text-center font-bold text-stone-900">₦{s.total_price.toLocaleString()}</td>
                   ))}
-                  <td className="p-4 text-center font-black text-red-600">₦{fiveYearTotal.toLocaleString()}</td>
+                  <td className="p-4 text-center font-bold text-red-600">₦{fiveYearTotal.toLocaleString()}</td>
                   {hasGrid && (
-                    <td className="p-4 text-center font-black text-amber-600">₦{gridFiveYearCost.toLocaleString()}</td>
+                    <td className="p-4 text-center font-bold text-amber-600">₦{gridFiveYearCost.toLocaleString()}</td>
                   )}
                 </tr>
                 <tr className="border-b border-stone-50 bg-stone-50/30">
@@ -1395,21 +1380,21 @@ function ComparisonModal({
                     const amortized10yr = s.total_price / 120; // 10 years (conservative)
                     return (
                       <td key={getSystemKey(s, i)} className="p-4 text-center">
-                        <div className="font-black text-emerald-600 text-sm">₦{amortized25yr.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
-                        <div className="text-[10px] text-emerald-500 font-bold uppercase">25yr Standard</div>
+                        <div className="font-bold text-emerald-600 text-sm">₦{amortized25yr.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+                        <div className="text-xs text-emerald-500 font-bold ">25yr Standard</div>
                         <div className="mt-1 font-bold text-stone-900 text-xs">₦{amortized10yr.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
-                        <div className="text-[9px] text-stone-400 font-bold uppercase">10yr Conservative</div>
+                        <div className="text-xs text-stone-400 font-bold ">10yr Conservative</div>
                       </td>
                     );
                   })}
                   <td className="p-4 text-center">
-                    <div className="font-black text-red-600 text-sm">₦{((initialCost / selectedGen.lifespan_mo) + monthlyTotal).toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
-                    <div className="text-[10px] text-red-400 font-bold uppercase">{selectedGen.lifespan_mo / 12}yr Lifespan</div>
+                    <div className="font-bold text-red-600 text-sm">₦{((initialCost / selectedGen.lifespan_mo) + monthlyTotal).toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+                    <div className="text-xs text-red-400 font-bold ">{selectedGen.lifespan_mo / 12}yr Lifespan</div>
                   </td>
                   {hasGrid && (
                     <td className="p-4 text-center">
-                      <div className="font-black text-amber-600 text-sm">₦{gridAmortizedMonthly.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
-                      <div className="text-[10px] text-amber-400 font-bold uppercase">Per Month</div>
+                      <div className="font-bold text-amber-600 text-sm">₦{gridAmortizedMonthly.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+                      <div className="text-xs text-amber-400 font-bold ">Per Month</div>
                     </td>
                   )}
                 </tr>
@@ -1449,7 +1434,7 @@ function ComparisonModal({
             <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
               {systems.map((s, i) => (
                 <div key={getSystemKey(s, i)} className="bg-stone-50 p-6 rounded-3xl border border-stone-100">
-                  <h4 className="text-xs font-black text-stone-400 uppercase tracking-widest mb-4">When Best to Use (Option {i+1})</h4>
+                  <h4 className="text-xs font-bold text-stone-400 mb-4">When Best to Use (Option {i+1})</h4>
                   <ul className="space-y-3">
                     {getSystemRecommendations(s, systems).map((rec, j) => (
                       <li key={getLogKey("rec", rec, j)} className="flex gap-2 text-sm text-stone-700 font-medium">
@@ -1461,7 +1446,7 @@ function ComparisonModal({
                 </div>
               ))}
               <div className="bg-red-50 p-6 rounded-3xl border border-red-100">
-                <h4 className="text-xs font-black text-red-400 uppercase tracking-widest mb-4">Generator Profile: {selectedGen.name}</h4>
+                <h4 className="text-xs font-bold text-red-400 mb-4">Generator Profile: {selectedGen.name}</h4>
                 <ul className="space-y-3">
                   <li className="flex gap-2 text-sm text-red-700 font-medium">
                     <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
@@ -1479,7 +1464,7 @@ function ComparisonModal({
               </div>
               {hasGrid && (
                 <div className="bg-amber-50 p-6 rounded-3xl border border-amber-100">
-                  <h4 className="text-xs font-black text-amber-400 uppercase tracking-widest mb-4">Grid Power Profile</h4>
+                  <h4 className="text-xs font-bold text-amber-400 mb-4">Grid Power Profile</h4>
                   <ul className="space-y-3">
                     <li className="flex gap-2 text-sm text-amber-700 font-medium">
                       <Zap className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
@@ -1534,7 +1519,7 @@ function Tooltip({ content, children }: { content: string; children: React.React
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-64 p-3 bg-stone-800 text-white text-[10px] rounded-xl shadow-xl z-50 pointer-events-none"
+            className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-64 p-3 bg-stone-800 text-white text-xs rounded-xl shadow-xl z-50 pointer-events-none"
           >
             <div className="font-bold mb-1 border-b border-stone-700 pb-1">Example Format:</div>
             <pre className="whitespace-pre-wrap font-mono opacity-80">{content}</pre>
@@ -1555,6 +1540,7 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const [devices, setDevices] = useState<Device[]>([]);
+  const [deviceError, setDeviceError] = useState("");
   const [savedResults, setSavedResults] = useState<SavedResult[]>(() => {
     const saved = localStorage.getItem("ss_results");
     return saved ? JSON.parse(saved) : [];
@@ -2543,16 +2529,9 @@ export default function App() {
     gridKwhOverride: number | null = null,
     savedAnalysis?: LoadAnalysis
   ) => {
-    const doc = new jsPDF('l', 'mm', 'a4');
-    const timestamp = new Date().toLocaleString();
-    
-    doc.setFontSize(22);
-    doc.setTextColor(16, 185, 129);
-    doc.text(`System Comparison: ${profileName}`, 14, 20);
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Generated on: ${timestamp}`, 14, 28);
+    const doc = createBrandDoc("l");
+    const generated = new Date().toLocaleString();
+    const regionLabel = REGIONS.find((r) => r.value === region)?.label ?? region;
 
     const activeAnalysis = savedAnalysis || results?.analysis;
     const peakWatts = activeAnalysis?.max_surge || 0;
@@ -2560,205 +2539,260 @@ export default function App() {
     const selectedGen = GENERATOR_PROFILES.find(g => g.capacity_va >= requiredVA) || GENERATOR_PROFILES[GENERATOR_PROFILES.length - 1];
     // Shared with ComparisonModal via computeGeneratorCosts so the two
     // cannot drift when fuel prices or amortisation rules change.
-    const { initialCost, monthlyFuel, monthlyTotal, fiveYearTotal, fuelPrice } =
+    const { initialCost, monthlyFuel, monthlyTotal, fiveYearTotal } =
       computeGeneratorCosts(selectedGen, hasGen, genHours, fuelPriceOverride, FUEL_PRICES[selectedGen.fuel_type]);
-    const maintenance = selectedGen.maintenance_mo;
-
-    const headers = ["Feature", ...systems.map((s, i) => s.inverter || `Option ${i+1}`)];
-    if (hasGen) headers.push("Generator");
-    if (hasGridFlag) headers.push("Grid Power");
-
     const gridDailyKwh = gridKwhOverride ?? (activeAnalysis ? activeAnalysis.total_daily_wh / 1000 : 0);
     const gridMonthlyCost = gridDailyKwh * gridPerKwh * 30;
     const gridFiveYearCost = gridMonthlyCost * 60;
 
+    let y = drawCover(doc, {
+      title: /comparison/i.test(profileName) ? "Solar vs. generator comparison" : `Solar vs. generator: ${profileName}`,
+      subtitle: "Five-year cost, running cost and reliability, side by side.",
+      meta: [`Generated ${generated}`, `Location ${regionLabel}`],
+    });
+
+    const cards: { label: string; value: string; note?: string }[] = [
+      { label: "Solar options compared", value: systems.length.toString() },
+      { label: "Lowest solar cost", value: systems.length ? naira(Math.min(...systems.map((s) => s.total_price))) : "None" },
+    ];
+    if (hasGen) cards.push({ label: "Generator 5-year cost", value: naira(fiveYearTotal), note: `${genHours} hours a day` });
+    if (hasGridFlag) cards.push({ label: "Grid monthly cost", value: naira(gridMonthlyCost) });
+    y = statCards(doc, cards.slice(0, 4), y, "System comparison");
+
+    const headers = ["Feature", ...systems.map((s, i) => s.inverter || `Option ${i + 1}`)];
+    if (hasGen) headers.push("Generator");
+    if (hasGridFlag) headers.push("Grid power");
+
     const rows = [
-      ["Initial Cost", ...systems.map(s => `N${s.total_price.toLocaleString()}`), ...(hasGen ? [`N${initialCost.toLocaleString()}`] : []), ...(hasGridFlag ? ["N/A (Grid Tie)"] : [])],
-      ["Monthly Running Cost", ...systems.map(_ => "N0 (Solar)"), ...(hasGen ? [`N${monthlyTotal.toLocaleString()}`] : []), ...(hasGridFlag ? [`N${gridMonthlyCost.toLocaleString()}`] : [])],
-      ["5-Year Total Cost", ...systems.map(s => `N${s.total_price.toLocaleString()}`), ...(hasGen ? [`N${fiveYearTotal.toLocaleString()}`] : []), ...(hasGridFlag ? [`N${gridFiveYearCost.toLocaleString()}`] : [])],
-      ["Amortized Monthly", ...systems.map(s => `N${(s.total_price/300).toLocaleString(undefined, {maximumFractionDigits: 0})} (25yr)`), ...(hasGen ? [`N${((initialCost / selectedGen.lifespan_mo) + monthlyTotal).toLocaleString(undefined, {maximumFractionDigits: 0})} (${selectedGen.lifespan_mo/12}yr)`] : []), ...(hasGridFlag ? [`N${gridMonthlyCost.toLocaleString(undefined, {maximumFractionDigits: 0})}`] : [])],
-      ["Fuel Type", ...systems.map(_ => "N/A"), ...(hasGen ? [selectedGen.fuel_type] : []), ...(hasGridFlag ? ["Grid Tie"] : [])],
-      ["Fuel Consumption", ...systems.map(_ => "N/A"), ...(hasGen ? [`${selectedGen.fuel_consumption_l_hr} L/hr`] : []), ...(hasGridFlag ? [`${gridDailyKwh.toFixed(1)} kWh/day`] : [])],
-      ["Reliability", ...systems.map(_ => "Silent, Automatic"), ...(hasGen ? ["Noisy, Fumes, Manual"] : []), ...(hasGridFlag ? ["Always On, Metered"] : [])],
+      ["Initial cost", ...systems.map(s => naira(s.total_price)), ...(hasGen ? [naira(initialCost)] : []), ...(hasGridFlag ? ["Not applicable (grid tie)"] : [])],
+      ["Monthly running cost", ...systems.map(_ => "NGN 0 (solar)"), ...(hasGen ? [naira(monthlyTotal)] : []), ...(hasGridFlag ? [naira(gridMonthlyCost)] : [])],
+      ["5-year total cost", ...systems.map(s => naira(s.total_price)), ...(hasGen ? [naira(fiveYearTotal)] : []), ...(hasGridFlag ? [naira(gridFiveYearCost)] : [])],
+      ["Amortized monthly", ...systems.map(s => `${naira(s.total_price / 300)} (25 yr)`), ...(hasGen ? [`${naira((initialCost / selectedGen.lifespan_mo) + monthlyTotal)} (${selectedGen.lifespan_mo / 12} yr)`] : []), ...(hasGridFlag ? [naira(gridMonthlyCost)] : [])],
+      ["Fuel type", ...systems.map(_ => "N/A"), ...(hasGen ? [selectedGen.fuel_type] : []), ...(hasGridFlag ? ["Grid tie"] : [])],
+      ["Fuel consumption", ...systems.map(_ => "N/A"), ...(hasGen ? [`${selectedGen.fuel_consumption_l_hr} L/hr`] : []), ...(hasGridFlag ? [`${gridDailyKwh.toFixed(1)} kWh/day`] : [])],
+      ["Reliability", ...systems.map(_ => "Silent, automatic"), ...(hasGen ? ["Noisy, fumes, manual"] : []), ...(hasGridFlag ? ["Always on, metered"] : [])],
     ];
 
-    autoTable(doc, {
-      startY: 35,
+    y = brandTable(doc, {
+      startY: y,
       head: [headers],
       body: rows,
-      theme: "grid",
-      headStyles: { fillColor: [16, 185, 129] },
-      styles: { fontSize: 8, cellPadding: 3 },
-      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 35 } }
+      columnStyles: { 0: { fontStyle: "bold", cellWidth: 42 } },
     });
 
     if (hasGen) {
-      const finalY = (doc as any).lastAutoTable.finalY + 15;
-      doc.setFontSize(14);
-      doc.setTextColor(0);
-      doc.text("GENERATOR PROFILE DETAILS", 14, finalY);
-      
-      doc.setFontSize(10);
-      doc.setTextColor(60);
-      doc.text(`• Capacity: ${selectedGen.capacity_va}VA (Supports ${peakWatts.toFixed(0)}W peak)`, 14, finalY + 8);
-      doc.text(`• Running Costs: N${monthlyFuel.toLocaleString()} fuel + N${selectedGen.maintenance_mo.toLocaleString()} maintenance per month.`, 14, finalY + 14);
-      doc.text(`• Environmental: High CO2 emissions and noise pollution.`, 14, finalY + 20);
-    }
-
-    doc.save(`Comparison_${profileName.replace(/\s+/g, '_')}.pdf`);
-  };
-
-  const exportResultsToPDF = (results: { analysis: LoadAnalysis; systems: SystemCombination[] }, savedDevices?: Device[]) => {
-    const doc = new jsPDF('p', 'mm', 'a4');
-    const timestamp = new Date().toLocaleString();
-    const activeDevices = savedDevices || devices;
-    
-    doc.setFontSize(22);
-    doc.setTextColor(16, 185, 129); // Emerald-600
-    doc.text("SolarSizer Pro - Calculation Report", 14, 20);
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Generated on: ${timestamp}`, 14, 28);
-    doc.text(`Region: ${REGIONS.find(r => r.value === region)?.label}`, 14, 33);
-    
-    doc.setFontSize(16);
-    doc.setTextColor(0);
-    doc.text("Load Profile Summary", 14, 45);
-    
-    autoTable(doc, {
-      startY: 50,
-      head: [["Metric", "Value"]],
-      body: [
-        ["Max Hourly Average", `${Math.max(...Object.values(results.analysis.hourly_consumption)).toFixed(0)}W`],
-        ["Peak Surge Load", `${results.analysis.max_surge.toFixed(0)}W`],
-        ["Daily Energy Consumption", `${results.analysis.total_daily_wh.toFixed(0)}Wh`],
-        ["Nighttime Consumption (6PM-7AM)", `${results.analysis.nighttime_wh.toFixed(0)}Wh`],
-        ["System Options Found", results.systems.length.toString()],
-      ],
-      theme: 'striped',
-      headStyles: { fillColor: [16, 185, 129] },
-    });
-
-    doc.text("Device List", 14, (doc as any).lastAutoTable.finalY + 15);
-    
-    autoTable(doc, {
-      startY: (doc as any).lastAutoTable.finalY + 20,
-      head: [["Device", "Qty", "Watts", "Category", "Schedule"]],
-      body: activeDevices.map(d => [
-        d.name,
-        d.qty.toString(),
-        `${d.watts}W`,
-        d.category,
-        d.ranges.map(r => `${r.start}:00 - ${r.end}:00`).join(", ")
-      ]),
-      theme: 'grid',
-      headStyles: { fillColor: [16, 185, 129] },
-    });
-
-    doc.addPage();
-    doc.text("Recommended Systems", 14, 20);
-
-    autoTable(doc, {
-      startY: 25,
-      head: [["System", "Battery", "Solar", "Price"]],
-      body: results.systems.map(sys => [
-        sys.inverter,
-        sys.battery_config,
-        sys.panel_config,
-        `₦${sys.total_price.toLocaleString()}`
-      ]),
-      theme: 'striped',
-      headStyles: { fillColor: [16, 185, 129] },
-    });
-
-    // Add Hardware Specs section with wiring items
-    doc.addPage();
-    doc.setFontSize(16);
-    doc.setTextColor(0);
-    doc.text("Hardware Specs", 14, 20);
-
-    for (const sys of results.systems) {
-      const startY = (doc as any).autoTable || 25;
-      const wiringItems = sys.component_specs?.filter(c => c.role === 'wiring') || [];
-      
-      if (wiringItems.length > 0) {
-        autoTable(doc, {
-          startY: 35,
-          head: [[`${sys.inverter} - Wiring & Installation`]],
-          body: wiringItems.map(w => [
-            `${w.name} (${w.specs.category}, ${w.specs.type})\n${Object.entries(w.specs).filter(([k]) => !['category', 'type', 'price', 'description'].includes(k)).flatMap(([k, v]) => flattenSpec(k, v)).map((line) => line.trim()).join(', ')}\nPrice: ₦${w.specs.price?.toLocaleString() || 0}`
-          ]),
-          theme: 'striped',
-          headStyles: { fillColor: [16, 185, 129] },
-          margin: { left: 14, right: 14 },
-        });
+      y = ensureSpace(doc, y + 9, 42, "System comparison");
+      y = sectionHeading(doc, "Generator profile", y, `${selectedGen.capacity_va} VA`);
+      const lines = [
+        `Capacity: ${selectedGen.capacity_va} VA, which supports ${peakWatts.toFixed(0)} W peak.`,
+        `Running costs: ${naira(monthlyFuel)} fuel and ${naira(selectedGen.maintenance_mo)} maintenance each month.`,
+        "Environmental impact: high CO2 emissions and noise pollution.",
+      ];
+      for (const line of lines) {
+        y = bodyText(doc, line, PDF_MARGIN, y + 4.4, doc.internal.pageSize.getWidth() - PDF_MARGIN * 2, { size: 9.5, continuationTitle: "System comparison" }) + 1.2;
       }
     }
 
-    doc.save(`SolarSizer_Report_${new Date().getTime()}.pdf`);
+    if (hasGen && systems.length) {
+      const lowestSolar = Math.min(...systems.map((s) => s.total_price));
+      const diff = fiveYearTotal - lowestSolar;
+      y = callout(doc, {
+        title: diff > 0 ? "Solar costs less over five years" : "Costs are close over five years",
+        body: diff > 0
+          ? `The lowest-priced solar option costs ${naira(diff)} less than the generator over five years, before fuel price changes.`
+          : `The generator is ${naira(Math.abs(diff))} cheaper over five years at current fuel prices, before noise, fumes and outages.`,
+        tone: diff > 0 ? "good" : "warn",
+      }, y + 5, "System comparison");
+    }
+
+    saveBrandPdf(doc, `SolarSizer_Comparison_${profileName.replace(/\s+/g, "_")}.pdf`, {
+      notes: [`Location: ${regionLabel}. Prices come from the shared catalog and can change with supplier costs.`],
+    });
+  };
+
+  const exportResultsToPDF = (results: { analysis: LoadAnalysis; systems: SystemCombination[] }, savedDevices?: Device[]) => {
+    const doc = createBrandDoc();
+    const generated = new Date().toLocaleString();
+    const activeDevices = savedDevices || devices;
+    const regionLabel = REGIONS.find((r) => r.value === region)?.label ?? region;
+    let y = drawCover(doc, {
+      title: "Calculation report",
+      subtitle: "The load profile, appliances and systems that passed the 24-hour check.",
+      meta: [`Generated ${generated}`, `Location ${regionLabel}`],
+    });
+
+    const maxHourly = Math.max(...Object.values(results.analysis.hourly_consumption));
+    y = statCards(doc, [
+      { label: "Daily energy", value: `${results.analysis.total_daily_wh.toFixed(0)} Wh` },
+      { label: "Peak surge", value: `${results.analysis.max_surge.toFixed(0)} W` },
+      { label: "Nighttime load", value: `${results.analysis.nighttime_wh.toFixed(0)} Wh`, note: "6 pm to 7 am" },
+      { label: "Systems found", value: results.systems.length.toString() },
+    ], y, "Calculation report");
+
+    y = sectionHeading(doc, "Load profile summary", y, `Max hourly average ${maxHourly.toFixed(0)} W`);
+    y = brandTable(doc, {
+      startY: y,
+      head: [["Metric", "Value"]],
+      body: [
+        ["Max hourly average", `${maxHourly.toFixed(0)} W`],
+        ["Peak surge load", `${results.analysis.max_surge.toFixed(0)} W`],
+        ["Daily energy consumption", `${results.analysis.total_daily_wh.toFixed(0)} Wh`],
+        ["Nighttime consumption (6 pm to 7 am)", `${results.analysis.nighttime_wh.toFixed(0)} Wh`],
+        ["System options found", results.systems.length.toString()],
+      ],
+      columnStyles: { 1: { fontStyle: "bold" } },
+    });
+
+    y = ensureSpace(doc, y + 9, 34, "Calculation report");
+    y = sectionHeading(doc, "Device list", y, `${activeDevices.length} appliance${activeDevices.length === 1 ? "" : "s"}`);
+    if (activeDevices.length) {
+      y = brandTable(doc, {
+        startY: y,
+        head: [["Device", "Qty", "Watts", "Category", "Schedule"]],
+        body: activeDevices.map((d) => [
+          d.name,
+          d.qty.toString(),
+          `${d.watts} W`,
+          d.category,
+          d.ranges.map((r) => `${r.start}:00 to ${r.end}:00`).join(", "),
+        ]),
+        columnStyles: { 1: { halign: "right", cellWidth: 14 }, 2: { halign: "right", cellWidth: 20 } },
+      });
+    } else {
+      y = bodyText(doc, "No appliances were recorded for this report.", PDF_MARGIN, y + 5, 170, { color: PDF_COLORS.MUTED });
+    }
+
+    doc.addPage();
+    y = drawContinuationHeader(doc, "Calculation report");
+    const shownSystems = results.systems.slice(0, 10);
+    y = sectionHeading(
+      doc,
+      "Recommended systems",
+      y,
+      shownSystems.length < results.systems.length
+        ? `Showing 10 of ${results.systems.length} options, cheapest first`
+        : `${results.systems.length} option${results.systems.length === 1 ? "" : "s"}`,
+    );
+    if (shownSystems.length) {
+      y = brandTable(doc, {
+        startY: y,
+        head: [["System", "Battery", "Solar", "Status", "Price"]],
+        body: shownSystems.map((sys) => [
+          sys.inverter,
+          sys.battery_config,
+          sys.panel_config,
+          sys.status || "N/A",
+          naira(sys.total_price),
+        ]),
+        columnStyles: { 3: { cellWidth: 22 }, 4: { halign: "right", fontStyle: "bold", cellWidth: 32 } },
+      });
+    } else {
+      y = bodyText(doc, "No system combinations matched this load within the chosen limits.", PDF_MARGIN, y + 5, 170, { color: PDF_COLORS.MUTED });
+    }
+
+    const systemsWithWiring = shownSystems.slice(0, 3).filter((sys) => (sys.component_specs?.filter((c) => c.role === "wiring") || []).length > 0);
+    if (systemsWithWiring.length) {
+      doc.addPage();
+      y = drawContinuationHeader(doc, "Calculation report");
+      y = sectionHeading(doc, "Hardware specs", y, `Top ${systemsWithWiring.length} system${systemsWithWiring.length === 1 ? "" : "s"}`);
+      for (const sys of systemsWithWiring) {
+        y = ensureSpace(doc, y + 4, 36, "Calculation report");
+        y = sectionHeading(doc, sys.inverter || "System", y);
+        const wiringItems = sys.component_specs?.filter((c) => c.role === "wiring") || [];
+        y = brandTable(doc, {
+          startY: y,
+          head: [["Item", "Specifications", "Price"]],
+          body: wiringItems.map((w) => {
+            const specs = Object.entries(w.specs)
+              .filter(([key]) => !["category", "type", "price", "description"].includes(key))
+              .flatMap(([key, value]) => flattenSpec(key, value))
+              .map((line) => line.trim())
+              .join(", ");
+            return [w.name, `${w.specs.category}, ${w.specs.type}\n${specs}`, naira(Number(w.specs.price) || 0)];
+          }),
+          columnStyles: { 0: { fontStyle: "bold", cellWidth: 52 }, 2: { halign: "right", cellWidth: 28 } },
+        });
+        y += 2;
+      }
+    }
+
+    saveBrandPdf(doc, `SolarSizer_Report_${Date.now()}.pdf`, {
+      notes: [`Location: ${regionLabel}. Sizing uses a 24-hour load check and catalog prices in naira.`],
+    });
   };
 
   const exportHardwareDatabaseToPDF = () => {
-    const doc = new jsPDF('p', 'mm', 'a4');
-    doc.setFontSize(22);
-    doc.setTextColor(16, 185, 129);
-    doc.text("Complete Product Catalog", 14, 20);
-
-    doc.setFontSize(14);
-    doc.text("Inverters", 14, 35);
-    autoTable(doc, {
-      startY: 40,
-      head: [["Name", "Max AC", "DC Volts", "PV Input", "Price"]],
-      body: inverters.map(inv => [inv.name, `${inv.max_ac_w}W`, `${inv.system_vdc}V`, `${inv.cc_max_pv_w}W`, `₦${inv.price.toLocaleString()}`]),
-      theme: 'striped',
-      headStyles: { fillColor: [16, 185, 129] },
+    const doc = createBrandDoc();
+    const date = new Date().toLocaleDateString();
+    const total = inverters.length + panels.length + batteries.length + powerstations.length + wiring.length;
+    let y = drawCover(doc, {
+      title: "Product catalog",
+      subtitle: "Inverters, panels, batteries, power stations and wiring from the shared catalog.",
+      meta: [`Generated ${date}`, `${total} item${total === 1 ? "" : "s"}`],
     });
 
-    doc.text("Solar Panels", 14, (doc as any).lastAutoTable.finalY + 15);
-    autoTable(doc, {
-      startY: (doc as any).lastAutoTable.finalY + 20,
-      head: [["Name", "Watts", "Voc", "Isc", "Price"]],
-      body: panels.map(p => [p.name, `${p.watts}W`, `${p.voc}V`, `${p.isc}A`, `₦${p.price.toLocaleString()}`]),
-      theme: 'striped',
-      headStyles: { fillColor: [16, 185, 129] },
-    });
+    const addSection = (
+      title: string,
+      note: string,
+      head: string[][],
+      body: (string | number)[][],
+      columnStyles?: Record<string, { halign?: "left" | "center" | "right"; cellWidth?: number; fontStyle?: "normal" | "bold" }>,
+    ) => {
+      y = ensureSpace(doc, y + 2, 34, "Product catalog");
+      y = sectionHeading(doc, title, y, note);
+      y = brandTable(doc, { startY: y, head, body, columnStyles });
+      y += 7;
+    };
 
-    doc.text("Batteries", 14, (doc as any).lastAutoTable.finalY + 15);
-    autoTable(doc, {
-      startY: (doc as any).lastAutoTable.finalY + 20,
-      head: [["Name", "Voltage", "Capacity", "Type", "Price"]],
-      body: batteries.map(b => [b.name, `${b.voltage}V`, `${b.capacity_ah}Ah`, b.type, `₦${b.price.toLocaleString()}`]),
-      theme: 'striped',
-      headStyles: { fillColor: [16, 185, 129] },
-    });
+    addSection(
+      "Inverters",
+      `${inverters.length} items`,
+      [["Name", "Max AC", "DC volts", "PV input", "Price"]],
+      inverters.map((inv) => [inv.name, `${inv.max_ac_w} W`, `${inv.system_vdc} V`, `${inv.cc_max_pv_w} W`, naira(inv.price)]),
+      { 1: { halign: "right", cellWidth: 19 }, 2: { halign: "right", cellWidth: 19 }, 3: { halign: "right", cellWidth: 21 }, 4: { halign: "right", cellWidth: 31 } },
+    );
 
-    doc.text("Powerstations", 14, (doc as any).lastAutoTable.finalY + 15);
-    autoTable(doc, {
-      startY: (doc as any).lastAutoTable.finalY + 20,
-      head: [["Name", "Capacity", "Max Output", "PV Input", "Price"]],
-      body: powerstations.map(ps => [ps.name, `${ps.capacity_wh}Wh`, `${ps.max_output_w}W`, `${ps.max_pv_input_w}W`, `₦${ps.price.toLocaleString()}`]),
-      theme: 'striped',
-      headStyles: { fillColor: [16, 185, 129] },
-    });
+    addSection(
+      "Solar panels",
+      `${panels.length} items`,
+      [["Name", "Watts", "Voc", "Isc", "Price"]],
+      panels.map((p) => [p.name, `${p.watts} W`, `${p.voc} V`, `${p.isc} A`, naira(p.price)]),
+      { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 20 }, 3: { halign: "right", cellWidth: 20 }, 4: { halign: "right", cellWidth: 31 } },
+    );
 
-    // Add Wiring section
-    doc.text("Wiring & Installation", 14, (doc as any).lastAutoTable.finalY + 15);
-    autoTable(doc, {
-      startY: (doc as any).lastAutoTable.finalY + 20,
-      head: [["Name", "Category", "Type", "Price", "Description"]],
-      body: wiring.map(w => [
+    addSection(
+      "Batteries",
+      `${batteries.length} items`,
+      [["Name", "Voltage", "Capacity", "Type", "Price"]],
+      batteries.map((b) => [b.name, `${b.voltage} V`, `${b.capacity_ah} Ah`, b.type, naira(b.price)]),
+      { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 22 }, 3: { cellWidth: 28 }, 4: { halign: "right", cellWidth: 31 } },
+    );
+
+    addSection(
+      "Power stations",
+      `${powerstations.length} items`,
+      [["Name", "Capacity", "Max output", "PV input", "Price"]],
+      powerstations.map((ps) => [ps.name, `${ps.capacity_wh} Wh`, `${ps.max_output_w} W`, `${ps.max_pv_input_w} W`, naira(ps.price)]),
+      { 1: { halign: "right", cellWidth: 22 }, 2: { halign: "right", cellWidth: 22 }, 3: { halign: "right", cellWidth: 20 }, 4: { halign: "right", cellWidth: 31 } },
+    );
+
+    addSection(
+      "Wiring and installation",
+      `${wiring.length} items`,
+      [["Name", "Category", "Type", "Price", "Description"]],
+      wiring.map((w) => [
         w.name,
-        w.category,
-        w.type,
-        `₦${w.price.toLocaleString()}`,
-        w.description
+        WIRING_CATEGORY_LABELS[w.category]?.label ?? w.category,
+        w.type === "mandatory" ? "Required" : "Optional",
+        naira(w.price),
+        w.description,
       ]),
-      theme: 'striped',
-      headStyles: { fillColor: [16, 185, 129] },
-    });
+      { 1: { cellWidth: 26 }, 2: { cellWidth: 19 }, 3: { halign: "right", cellWidth: 29 }, 4: { cellWidth: 50 } },
+    );
 
-    doc.save("SolarSizer_Complete_Product_Catalog.pdf");
+    saveBrandPdf(doc, "SolarSizer_Product_Catalog.pdf", {
+      notes: [`Generated ${date}. Prices come from the shared catalog and can change with supplier costs.`],
+    });
   };
 
   const exportResultsJSON = (results: { analysis: LoadAnalysis; systems: SystemCombination[] }) => {
@@ -3091,123 +3125,184 @@ export default function App() {
     reader.readAsText(file);
   };
 
+  const exportProfilesToPDF = () => {
+    const doc = createBrandDoc();
+    const generated = new Date().toLocaleString();
+    let y = drawCover(doc, {
+      title: "Saved profiles",
+      subtitle: "Appliance lists and settings saved on this device, ready for an installer.",
+      meta: [`Generated ${generated}`, `${profiles.length} profile${profiles.length === 1 ? "" : "s"}`],
+    });
+
+    if (profiles.length === 0) {
+      y = callout(doc, {
+        title: "No profiles yet",
+        body: "Save your settings and appliance list from the calculator, then export again.",
+        tone: "neutral",
+      }, y, "Saved profiles");
+    }
+
+    profiles.forEach((p, index) => {
+      if (index > 0) {
+        doc.addPage();
+        y = drawContinuationHeader(doc, "Saved profiles");
+      }
+      const regionLabel = REGIONS.find((r) => r.value === p.region)?.label ?? p.region;
+      y = sectionHeading(doc, p.name, y, `${regionLabel}. Battery preference: ${p.batteryPreference}.`);
+      const totalDaily = p.devices.reduce((sum, d) => {
+        const hours = d.ranges.reduce((acc, r) => acc + (r.end >= r.start ? r.end - r.start : 24 - r.start + r.end), 0);
+        return sum + d.watts * d.qty * hours;
+      }, 0);
+      y = statCards(doc, [
+        { label: "Appliances", value: p.devices.length.toString() },
+        { label: "Daily energy", value: `${totalDaily.toFixed(0)} Wh` },
+      ], y, "Saved profiles");
+      if (p.devices.length === 0) {
+        y = bodyText(doc, "No appliances saved in this profile.", PDF_MARGIN, y + 4, 170, { color: PDF_COLORS.MUTED });
+      } else {
+        y = brandTable(doc, {
+          startY: y,
+          head: [["Device", "Qty", "Watts", "Hours", "Daily Wh"]],
+          body: p.devices.map((d) => {
+            const hours = d.ranges.reduce((acc, r) => acc + (r.end >= r.start ? r.end - r.start : 24 - r.start + r.end), 0);
+            return [d.name, d.qty.toString(), `${d.watts} W`, hours.toString(), `${(d.watts * d.qty * hours).toFixed(0)} Wh`];
+          }),
+          columnStyles: {
+            1: { halign: "right", cellWidth: 18 },
+            2: { halign: "right", cellWidth: 22 },
+            3: { halign: "right", cellWidth: 22 },
+            4: { halign: "right", cellWidth: 26 },
+          },
+        });
+      }
+    });
+
+    saveBrandPdf(doc, "SolarSizer_Profiles.pdf", {
+      notes: ["Profiles stay in this browser until they are exported."],
+    });
+  };
+
   const exportFullLogs = () => {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    let content = `SOLARSIZER PRO - FULL CALCULATION LOGS\n`;
-    content += `Exported: ${new Date().toLocaleString()}\n`;
-    content += `------------------------------------------\n\n`;
+    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const rule = "----------------------------------------";
+    let content = `SolarSizer Pro\nCalculation logs\n\nExported: ${new Date().toLocaleString()}\nAttempts: ${internalLogs.length}\n`;
 
     internalLogs.forEach((log, i) => {
-      content += `LOG ATTEMPT #${i + 1} - ${new Date(log.timestamp).toLocaleString()}\n`;
-      content += `Region: ${log.location}\n`;
+      content += `\n${rule}\nAttempt ${i + 1} of ${internalLogs.length}\n`;
+      content += `Date: ${new Date(log.timestamp).toLocaleString()}\n`;
+      content += `Location: ${log.location}\n`;
       content += `Devices: ${log.devices.length}\n`;
-      content += `Analysis: Surge=${log.analysis.max_surge}W, Night=${log.analysis.nighttime_wh}Wh, Daily=${log.analysis.total_daily_wh}Wh\n`;
-      content += `Checked: ${log.totalCombinationsChecked}, Valid: ${log.validSystemsCount}\n`;
-      content += `--- LOG TRACE ---\n`;
-      log.allLogs.forEach(path => {
-        content += path.join("\n") + "\n---\n";
+      content += `Load: surge ${log.analysis.max_surge} W, night ${log.analysis.nighttime_wh} Wh, daily ${log.analysis.total_daily_wh} Wh\n`;
+      content += `Combinations checked: ${log.totalCombinationsChecked}, valid systems: ${log.validSystemsCount}\n\n`;
+      content += `Trace\n`;
+      log.allLogs.forEach((path, p) => {
+        content += `Path ${p + 1}\n${path.join("\n")}\n\n`;
       });
-      content += `\n==========================================\n\n`;
     });
 
     downloadFile(content, `SolarSizer_Full_Logs_${timestamp}.txt`, "text/plain");
   };
 
   const exportSingleLog = (log: CalculationAttempt) => {
-    const timestamp = new Date(log.timestamp).toISOString().replace(/[:.]/g, '-');
-    let content = `SOLARSIZER PRO - CALCULATION LOG ATTEMPT\n`;
-    content += `Timestamp: ${new Date(log.timestamp).toLocaleString()}\n`;
-    content += `Region: ${log.location}\n`;
-    content += `------------------------------------------\n\n`;
-    
-    content += `DEVICES LIST\n`;
-    log.devices.forEach(d => {
-      content += `- ${d.name}: ${d.qty}x ${d.watts}W\n`;
+    const timestamp = new Date(log.timestamp).toISOString().replace(/[:.]/g, "-");
+    let content = `SolarSizer Pro\nCalculation log\n\n`;
+    content += `Date: ${new Date(log.timestamp).toLocaleString()}\n`;
+    content += `Location: ${log.location}\n\n`;
+
+    content += `Devices\n`;
+    log.devices.forEach((d) => {
+      content += `- ${d.name}: ${d.qty} x ${d.watts} W\n`;
     });
     content += `\n`;
 
-    content += `ANALYSIS SUMMARY\n`;
-    content += `Peak Surge: ${log.analysis.max_surge}W\n`;
-    content += `Night Usage: ${log.analysis.nighttime_wh}Wh\n`;
-    content += `Daily Total: ${log.analysis.total_daily_wh}Wh\n\n`;
+    content += `Load summary\n`;
+    content += `Peak surge: ${log.analysis.max_surge} W\n`;
+    content += `Night usage: ${log.analysis.nighttime_wh} Wh\n`;
+    content += `Daily total: ${log.analysis.total_daily_wh} Wh\n\n`;
 
-    content += `CALCULATION STATS\n`;
-    content += `Total Combinations Checked: ${log.totalCombinationsChecked}\n`;
-    content += `Valid Systems Found: ${log.validSystemsCount}\n\n`;
+    content += `Calculation stats\n`;
+    content += `Combinations checked: ${log.totalCombinationsChecked}\n`;
+    content += `Valid systems found: ${log.validSystemsCount}\n\n`;
 
-    content += `--- FULL LOG TRACE ---\n`;
+    content += `Trace\n`;
     log.allLogs.forEach((path, i) => {
-      content += `Path #${i + 1}:\n`;
-      content += path.join("\n") + "\n---\n";
+      content += `Path ${i + 1}\n${path.join("\n")}\n\n`;
     });
 
     downloadFile(content, `SolarSizer_Log_${timestamp}.txt`, "text/plain");
   };
 
-
   const exportHardwareDatabase = () => {
-    const timestamp = new Date().toISOString().split('T')[0];
-    let content = `# Solar Sizing Hardware Database Export\n`;
-    content += `Generated on: ${new Date().toLocaleString()}\n\n`;
+    const timestamp = new Date().toISOString().split("T")[0];
+    let content = `# SolarSizer Pro hardware database\n\n`;
+    content += `Generated on ${new Date().toLocaleString()}.\n\n`;
 
-    content += `## 1. INVERTERS\n`;
-    content += `| Name | Max AC (W) | DC Volts (V) | PV Input (W) | CC Type | Max Charge (A) | Price (₦) |\n`;
-    content += `| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n`;
-    inverters.forEach(inv => {
+    content += `## Inverters\n\n`;
+    content += `| Name | Max AC (W) | DC volts (V) | PV input (W) | Controller | Max charge (A) | Price (NGN) |\n`;
+    content += `| :--- | ---: | ---: | ---: | :--- | ---: | ---: |\n`;
+    inverters.forEach((inv) => {
       content += `| ${inv.name} | ${inv.max_ac_w} | ${inv.system_vdc} | ${inv.cc_max_pv_w} | ${(inv.cc_type || "pwm").toUpperCase()} | ${inv.max_charge_amps} | ${inv.price.toLocaleString()} |\n`;
     });
     content += `\n`;
 
-    content += `## 2. SOLAR PANELS\n`;
-    content += `| Name | Watts (W) | Voc (V) | Isc (A) | Price (₦) |\n`;
-    content += `| :--- | :--- | :--- | :--- | :--- |\n`;
-    panels.forEach(p => {
+    content += `## Solar panels\n\n`;
+    content += `| Name | Watts (W) | Voc (V) | Isc (A) | Price (NGN) |\n`;
+    content += `| :--- | ---: | ---: | ---: | ---: |\n`;
+    panels.forEach((p) => {
       content += `| ${p.name} | ${p.watts} | ${p.voc} | ${p.isc} | ${p.price.toLocaleString()} |\n`;
     });
     content += `\n`;
 
-    content += `## 3. BATTERIES\n`;
-    content += `| Name | Voltage (V) | Capacity (Ah) | Type | Min C-Rate | Price (₦) |\n`;
-    content += `| :--- | :--- | :--- | :--- | :--- | :--- |\n`;
-    batteries.forEach(b => {
+    content += `## Batteries\n\n`;
+    content += `| Name | Voltage (V) | Capacity (Ah) | Type | Min C-rate | Price (NGN) |\n`;
+    content += `| :--- | ---: | ---: | :--- | ---: | ---: |\n`;
+    batteries.forEach((b) => {
       content += `| ${b.name} | ${b.voltage} | ${b.capacity_ah} | ${b.type} | ${b.min_c_rate} | ${b.price.toLocaleString()} |\n`;
     });
     content += `\n`;
 
-    content += `## 4. POWERSTATIONS\n`;
-    content += `| Name | Capacity (Wh) | Max Output (W) | Max PV Input (W) | Price (₦) |\n`;
-    content += `| :--- | :--- | :--- | :--- | :--- |\n`;
-    powerstations.forEach(ps => {
+    content += `## Power stations\n\n`;
+    content += `| Name | Capacity (Wh) | Max output (W) | Max PV input (W) | Price (NGN) |\n`;
+    content += `| :--- | ---: | ---: | ---: | ---: |\n`;
+    powerstations.forEach((ps) => {
       content += `| ${ps.name} | ${ps.capacity_wh} | ${ps.max_output_w} | ${ps.max_pv_input_w} | ${ps.price.toLocaleString()} |\n`;
     });
     content += `\n`;
 
-    content += `## 5. WIRING\n`;
-    content += `| Category | Item Type | Name | Specs | Price (₦) |\n`;
-    content += `| :--- | :--- | :--- | :--- | :--- |\n`;
-    wiring.forEach(w => {
+    content += `## Wiring and installation\n\n`;
+    content += `| Name | Category | Type | Specs | Price (NGN) |\n`;
+    content += `| :--- | :--- | :--- | :--- | ---: |\n`;
+    wiring.forEach((w) => {
       // Nested specs are stored as they are and flattened for display, so the
       // export stays readable and searchable.
       const specs = Object.entries(w.specs ?? {})
         .flatMap(([k, v]) => flattenSpec(k, v))
         .map((line) => line.trim())
         .join(", ");
-      content += `| ${WIRING_CATEGORY_LABELS[w.category]?.label ?? w.category} | ${w.type === "mandatory" ? "Required" : "Optional"} | ${w.name} | ${specs} | ${w.price.toLocaleString()} |\n`;
+      content += `| ${w.name} | ${WIRING_CATEGORY_LABELS[w.category]?.label ?? w.category} | ${w.type === "mandatory" ? "Required" : "Optional"} | ${specs} | ${w.price.toLocaleString()} |\n`;
     });
 
-    const blob = new Blob([content], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Solar_Hardware_Database_${timestamp}.md`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadFile(content, `SolarSizer_Hardware_Database_${timestamp}.md`, "text/markdown");
   };
 
   const addDevice = () => {
-    if (!newDevice.name || !newDevice.watts || (newDevice.ranges?.length === 0 && !newRange)) return;
+    if (!String(newDevice.name ?? "").trim()) {
+      setDeviceError("Give the appliance a name, for example Living room AC.");
+      return;
+    }
+    if (!Number(newDevice.watts) || Number(newDevice.watts) <= 0) {
+      setDeviceError("Enter the watts each unit draws. The label or manual shows this number.");
+      return;
+    }
+    if (!newDevice.qty || Number(newDevice.qty) < 1) {
+      setDeviceError("Quantity must be at least 1.");
+      return;
+    }
+    if (!newRange || newRange.end === newRange.start) {
+      setDeviceError("Set a start and end hour that are not the same.");
+      return;
+    }
+    setDeviceError("");
     
     const finalRanges = [...(newDevice.ranges || [])];
     // If user hasn't added any ranges yet but has values in the range inputs, add it automatically
@@ -3245,6 +3340,10 @@ export default function App() {
       ranges: [],
     });
     setNewRange({ start: 18, end: 23 });
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.setTimeout(() => document.getElementById("results")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }), 120);
+    }
   };
 
   const startEditingDevice = (device: Device) => {
@@ -3419,159 +3518,131 @@ export default function App() {
   const generateUsageProfile = (targetDevices?: Device[]) => {
     const activeDevices = targetDevices || devices;
     if (activeDevices.length === 0) return;
-    const doc = new jsPDF();
     const date = new Date().toLocaleDateString();
     const profileId = `UP-${Math.floor(100000 + Math.random() * 900000)}`;
+    const regionLabel = REGIONS.find((r) => r.value === region)?.label ?? region;
 
     // Recalculate analysis if targetDevices is provided to ensure accuracy
     const activeAnalysis = targetDevices ? calculateUserNeeds(targetDevices) : results?.analysis;
+    const doc = createBrandDoc();
 
-    // Header
-    doc.setFontSize(22);
-    doc.setTextColor(16, 185, 129); // emerald-600
-    doc.text("LOAD USAGE PROFILE", 105, 20, { align: "center" });
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Profile ID: ${profileId}`, 20, 35);
-    doc.text(`Date: ${date}`, 20, 40);
-    doc.text(`Location: ${REGIONS.find(r => r.value === region)?.label}`, 20, 45);
+    let y = drawCover(doc, {
+      title: "Load usage profile",
+      subtitle: "The appliances and run hours behind this sizing sheet.",
+      meta: [`Profile ${profileId}`, `Date ${date}`, `Location ${regionLabel}`],
+    });
 
-    // Load Analysis Summary
     if (activeAnalysis) {
-      doc.setFontSize(14);
-      doc.setTextColor(0);
-      doc.text("LOAD ANALYSIS SUMMARY", 20, 60);
-      
-      doc.setFontSize(10);
-      const summary = [
-        ["Peak Surge Load", `${activeAnalysis.max_surge.toFixed(0)}W`],
-        ["Total Daily Consumption", `${activeAnalysis.total_daily_wh.toFixed(0)}Wh`],
-        ["Nighttime Consumption (6PM-7AM)", `${activeAnalysis.nighttime_wh.toFixed(0)}Wh`],
-        ["Average Hourly Load", `${(activeAnalysis.total_daily_wh / 24).toFixed(0)}W`]
-      ];
-
-      autoTable(doc, {
-        startY: 65,
-        head: [["Metric", "Value"]],
-        body: summary,
-        theme: "striped",
-        headStyles: { fillColor: [16, 185, 129] }
-      });
+      y = statCards(doc, [
+        { label: "Peak surge", value: `${activeAnalysis.max_surge.toFixed(0)} W` },
+        { label: "Daily consumption", value: `${activeAnalysis.total_daily_wh.toFixed(0)} Wh` },
+        { label: "Nighttime load", value: `${activeAnalysis.nighttime_wh.toFixed(0)} Wh`, note: "6 pm to 7 am" },
+        { label: "Average hourly load", value: `${(activeAnalysis.total_daily_wh / 24).toFixed(0)} W` },
+      ], y, "Load usage profile");
     }
 
-    // Itemized Device List
-    const finalY = (doc as any).lastAutoTable?.finalY || 100;
-    doc.setFontSize(14);
-    doc.setTextColor(0);
-    doc.text("ITEMIZED DEVICE LIST", 20, finalY + 15);
-
-    const deviceData = activeDevices.map((d, idx) => {
+    y = ensureSpace(doc, y + 2, 34, "Load usage profile");
+    y = sectionHeading(doc, "Devices", y, `${activeDevices.length} appliance${activeDevices.length === 1 ? "" : "s"}`);
+    const deviceData = activeDevices.map((d) => {
       const hours = d.ranges.reduce((acc, r) => acc + (r.end >= r.start ? r.end - r.start : 24 - r.start + r.end), 0);
       const dailyWh = d.watts * d.qty * hours;
       return [
-        (idx + 1).toString(),
         d.name,
         d.qty.toString(),
-        `${d.watts}W`,
-        `${d.watts * d.qty}W`,
+        `${d.watts} W`,
+        `${d.watts * d.qty} W`,
         hours.toString(),
-        `${dailyWh.toFixed(0)}Wh`,
-        d.ranges.map(r => `${r.start}:00-${r.end}:00`).join(", ")
+        `${dailyWh.toFixed(0)} Wh`,
+        d.ranges.map((r) => `${r.start}:00 to ${r.end}:00`).join(", "),
       ];
     });
 
-    autoTable(doc, {
-      startY: finalY + 20,
-      head: [["#", "Device", "Qty", "Watts", "Total W", "Hrs", "Daily Wh", "Schedule"]],
+    y = brandTable(doc, {
+      startY: y,
+      head: [["Device", "Qty", "Watts", "Total W", "Hours", "Daily Wh", "Schedule"]],
       body: deviceData,
-      theme: "grid",
-      headStyles: { fillColor: [16, 185, 129] },
-      styles: { fontSize: 8 }
+      styles: { fontSize: 8 },
+      columnStyles: {
+        1: { halign: "right", cellWidth: 12 },
+        2: { halign: "right", cellWidth: 17 },
+        3: { halign: "right", cellWidth: 18 },
+        4: { halign: "right", cellWidth: 15 },
+        5: { halign: "right", cellWidth: 21 },
+      },
     });
 
-    // Hourly Load Distribution
     if (activeAnalysis) {
-      const currentY = (doc as any).lastAutoTable.finalY + 15;
-      doc.setFontSize(14);
-      doc.setTextColor(0);
-      doc.text("HOURLY LOAD DISTRIBUTION", 20, currentY);
+      const hourly = activeAnalysis.hourly_consumption;
+      const chartValues = Array.from({ length: 24 }, (_, i) => Number(hourly[i] ?? 0));
+      y = ensureSpace(doc, y + 9, 68, "Load usage profile");
+      y = sectionHeading(doc, "Hourly load", y, "Watts drawn each hour");
+      y = loadBarChart(doc, chartValues, y + 1, { height: 36, continuationTitle: "Load usage profile" });
 
       const hourlyData: string[][] = [];
-      // Split 24 hours into two columns of 12 for better space usage
-      for (let i = 0; i < 12; i++) {
-        const h1 = i;
-        const h2 = i + 12;
+      for (let i = 0; i < 8; i++) {
         hourlyData.push([
-          `${h1}:00`, `${activeAnalysis.hourly_consumption[h1].toFixed(0)}W`,
-          `${h2}:00`, `${activeAnalysis.hourly_consumption[h2].toFixed(0)}W`
+          `${i}:00`, `${Number(hourly[i] ?? 0).toFixed(0)} W`,
+          `${i + 8}:00`, `${Number(hourly[i + 8] ?? 0).toFixed(0)} W`,
+          `${i + 16}:00`, `${Number(hourly[i + 16] ?? 0).toFixed(0)} W`,
         ]);
       }
-
-      autoTable(doc, {
-        startY: currentY + 5,
-        head: [["Hour", "Load", "Hour", "Load"]],
+      y = ensureSpace(doc, y + 3, 68, "Load usage profile");
+      y = brandTable(doc, {
+        startY: y,
+        head: [["Hour", "Load", "Hour", "Load", "Hour", "Load"]],
         body: hourlyData,
-        theme: "striped",
-        headStyles: { fillColor: [16, 185, 129] },
-        styles: { fontSize: 9 }
+        styles: { fontSize: 8.2, cellPadding: 2.1 },
+        columnStyles: { 1: { halign: "right" }, 3: { halign: "right" }, 5: { halign: "right" } },
       });
     }
 
-    // Footer
-    const footerY = (doc as any).lastAutoTable.finalY + 20;
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text("This usage profile is based on the data provided by the user.", 105, footerY, { align: "center" });
-    doc.text("Actual usage may vary based on device efficiency and environmental factors.", 105, footerY + 5, { align: "center" });
-
-    doc.save(`SolarSizer_UsageProfile_${profileId}.pdf`);
+    saveBrandPdf(doc, `SolarSizer_Usage_Profile_${profileId}.pdf`, {
+      notes: [
+        "This usage profile is based on the data provided by the user.",
+        "Actual usage may vary based on device efficiency and environmental factors.",
+      ],
+    });
   };
 
   const generateQuote = (sys: SystemCombination) => {
-    const doc = new jsPDF();
-    const date = new Date().toLocaleDateString();
-    
-    // Customization Settings
-    const { quoteTitle, quotePrefix, footerLine1, footerLine2 } = pdfSettings;
-    const quoteId = `${quotePrefix}-${Math.floor(100000 + Math.random() * 900000)}`;
-    
     // Safety check for sys
     if (!sys) return;
 
+    const date = new Date().toLocaleDateString();
+    const regionLabel = REGIONS.find((r) => r.value === region)?.label ?? region;
+
+    // Customization Settings
+    const { quoteTitle, quotePrefix, footerLine1, footerLine2 } = pdfSettings;
+    const quoteId = `${quotePrefix}-${Math.floor(100000 + Math.random() * 900000)}`;
     const safePrice = (value: unknown) => safeNumber(value, 0);
+    const doc = createBrandDoc();
 
     // Use adjusted advice if available
     let finalAdvice = sys.advice || "No advice available.";
     if (adjustedLoad && (sys.status === "Conditional" || sys.status === "High Risk")) {
       if (adjustedLoad.deficit === 0) {
-        finalAdvice = "Perfect Match (Lifestyle Adjusted): Your modified usage schedule now fits this system's capacity perfectly.";
+        finalAdvice = "Perfect match (lifestyle adjusted): Your modified usage schedule now fits this system's capacity.";
       } else {
-        finalAdvice = `Conditional (Lifestyle Adjusted): With your current adjustments, you still have a small deficit of ${adjustedLoad.deficit.toFixed(0)}Wh. Further minor cuts or grid support needed.`;
+        finalAdvice = `Conditional (lifestyle adjusted): With your current adjustments, you still have a small deficit of ${adjustedLoad.deficit.toFixed(0)} Wh. Further small cuts or grid support are needed.`;
       }
     }
 
-    // Header
-    doc.setFontSize(22);
-    doc.setTextColor(16, 185, 129); // emerald-600
-    doc.text(quoteTitle, 105, 20, { align: "center" });
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(`Quote ID: ${quoteId}`, 20, 35);
-    doc.text(`Date: ${date}`, 20, 40);
-    doc.text(`Location: ${REGIONS.find(r => r.value === region)?.label}`, 20, 45);
+    let y = drawCover(doc, {
+      title: quoteTitle || DEFAULT_PDF_SETTINGS.quoteTitle,
+      subtitle: "Itemized system cost, specifications and wiring for installation.",
+      meta: [`Quote ${quoteId}`, `Date ${date}`, `Location ${regionLabel}`],
+    });
+
+    const statusTitle =
+      sys.status === "Optimal" ? "Perfect match" : sys.status === "High Risk" ? "Undersized configuration" : "Conditional recommendation";
+    const statusTone = sys.status === "Optimal" ? "good" : sys.status === "High Risk" ? "danger" : "warn";
+    y = callout(doc, { title: statusTitle, body: finalAdvice, tone: statusTone }, y, "Quote");
 
     // Helper to extract units
     const getUnits = (str: string) => {
       const match = str.match(/^(\d+)x/);
       return match ? match[1] : "1";
     };
-
-    // Cost Breakdown (Shifted to first position)
-    doc.setFontSize(14);
-    doc.setTextColor(0);
-    doc.text("ITEMIZED COST BREAKDOWN", 20, 60);
 
     // Bundle-priced kits may arrive without a component split.
     sys = withPrices(sys);
@@ -3586,14 +3657,14 @@ export default function App() {
     const batteryPrice = batteryExcluded ? 0 : safePrice(sys.battery_price);
     const panelPrice = panelExcluded ? 0 : safePrice(sys.panel_price);
 
-    const inverterLabel = inverterExcluded ? "Inverter Unit (Excluded)" : "Inverter Unit";
-    const batteryLabel = batteryExcluded ? "Battery Storage Bank (Excluded)" : "Battery Storage Bank";
-    const panelLabel = panelExcluded ? "Solar PV Array (Excluded)" : "Solar PV Array";
+    const inverterLabel = inverterExcluded ? "Inverter unit (excluded)" : "Inverter unit";
+    const batteryLabel = batteryExcluded ? "Battery storage bank (excluded)" : "Battery storage bank";
+    const panelLabel = panelExcluded ? "Solar PV array (excluded)" : "Solar PV array";
 
-    const money = (value: number) => value > 0 ? `N${Math.round(value).toLocaleString()}` : "Included";
+    const money = (value: number) => value > 0 ? naira(value) : "Included";
 
     // Only list parts the product actually contains. A powerstation has no PV
-    // array, so a "Solar PV Array — Included" row would be a false promise.
+    // array, so a "Solar PV array: Included" row would be a false promise.
     const hasInverter = !!sys.inverter && sys.inverter !== "N/A";
     const hasBattery = !!sys.battery_config && sys.battery_config !== "N/A";
     const hasPanel = !!sys.panel_config && sys.panel_config !== "N/A";
@@ -3610,8 +3681,8 @@ export default function App() {
         if (qty <= 0) continue;
         row += 1;
         const length = w.length_override ?? (typeof w.specs?.length === "number" ? w.specs.length : undefined);
-        const units = length ? `${qty} x ${length}m` : `${qty}`;
-        const label = `${w.name}${w.type === "nice-to-have" ? " (Optional)" : ""}`;
+        const units = length ? `${qty} x ${length} m` : `${qty}`;
+        const label = `${w.name}${w.type === "nice-to-have" ? " (optional)" : ""}`;
         costs.push([`4.${row}`, label, units, money(calculateWirePrice(w))]);
       }
     }
@@ -3623,55 +3694,53 @@ export default function App() {
         const cc = chargeControllers.find((item) => item.id === id);
         if (!cc) continue;
         row += 1;
-        costs.push([`5.${row}`, `Charge Controller — ${cc.name}`, "1", money(cc.price)]);
+        costs.push([`5.${row}`, `Charge controller: ${cc.name}`, "1", money(cc.price)]);
       }
     }
 
-    costs.push(["", "TOTAL INVESTMENT", "", `N${Math.round(safePrice(sys.total_price)).toLocaleString()}`]);
+    costs.push(["", "Total investment", "", naira(safePrice(sys.total_price))]);
 
     // A row published from a scraped listing can carry estimated specs, so the
     // quote says so instead of presenting an estimate as a measurement.
     const quotedProduct = sys.product_id ? products.find((p) => p.id === sys.product_id) : undefined;
-    if (quotedProduct?.tags?.includes("estimated-specs")) {
-      costs.push(["", "Estimated specs", "", "Some values were derived from the product class, not read from the seller's page"]);
-    }
+    const hasEstimatedSpecs = !!quotedProduct?.tags?.includes("estimated-specs");
 
     const vatPercent = safeNumber(pdfSettings.vatPercent, 7.5);
-    autoTable(doc, {
-      startY: 65,
+    y = sectionHeading(doc, "Itemized cost breakdown", y);
+    y = brandTable(doc, {
+      startY: y,
       head: [["#", "Component", "Units", "Price"]],
       body: costs,
-      theme: "grid",
-      headStyles: { fillColor: [16, 185, 129] },
-      foot: [["", `GRAND TOTAL (Inc. ${vatPercent}% VAT)`, "", `N${Math.round(safePrice(sys.total_price) * (1 + vatPercent / 100)).toLocaleString()}`]],
-      footStyles: { fillColor: [245, 245, 244], textColor: [0, 0, 0], fontStyle: "bold" }
+      foot: [["", `Grand total (inc. ${vatPercent}% VAT)`, "", naira(safePrice(sys.total_price) * (1 + vatPercent / 100))]],
+      columnStyles: { 0: { cellWidth: 12 }, 2: { cellWidth: 30 }, 3: { halign: "right", cellWidth: 36 } },
     });
 
-    // System Specifications (Shifted under Cost Breakdown)
-    const specsY = (doc as any).lastAutoTable.finalY + 15;
-    doc.setFontSize(14);
-    doc.setTextColor(0);
-    doc.text("SYSTEM SPECIFICATIONS", 20, specsY);
-    
-    doc.setFontSize(10);
+    if (hasEstimatedSpecs) {
+      y = callout(doc, {
+        title: "Estimated specs",
+        body: "Some values were derived from the product class, not read from the seller's page.",
+        tone: "neutral",
+      }, y + 5, "Quote");
+    }
+
+    y = ensureSpace(doc, y + 9, 34, "Quote");
+    y = sectionHeading(doc, "System specifications", y);
     const specs = [
       ["Status", sys.status || "N/A"],
       ["Advice", finalAdvice],
-      ["Inverter", inverterExcluded ? "Excluded (Partial Mode)" : (sys.inverter || "N/A")],
-      ["Battery Bank", batteryExcluded ? "Excluded (Partial Mode)" : (sys.battery_config || "N/A")],
-      ["Solar Array", panelExcluded ? "Excluded (Partial Mode)" : `${sys.panel_config || "N/A"} (${Math.round(sys.array_size_w || sys.panel_w || 0)}W)`],
-      ["Est. Daily Yield", `${(sys.daily_yield || 0).toFixed(0)}Wh`]
+      ["Inverter", inverterExcluded ? "Excluded (partial mode)" : (sys.inverter || "N/A")],
+      ["Battery bank", batteryExcluded ? "Excluded (partial mode)" : (sys.battery_config || "N/A")],
+      ["Solar array", panelExcluded ? "Excluded (partial mode)" : `${sys.panel_config || "N/A"} (${Math.round(sys.array_size_w || sys.panel_w || 0)} W)`],
+      ["Estimated daily yield", `${(sys.daily_yield || 0).toFixed(0)} Wh`],
     ];
-
-    autoTable(doc, {
-      startY: specsY + 5,
+    y = brandTable(doc, {
+      startY: y,
       head: [["Specification", "Details"]],
       body: specs,
-      theme: "striped",
-      headStyles: { fillColor: [16, 185, 129] }
+      columnStyles: { 0: { fontStyle: "bold", cellWidth: 38 } },
     });
 
-    // Installation Guide (Shifted under System Specifications)
+    // Installation guide
     const hasPvArray = (sys.array_size_w || 0) > 0 || (sys.panel_w || 0) > 0;
     const guide = [
       ...(sys.wiring_items ?? []).filter(w => (w.qty ?? 1) > 0).map(w => {
@@ -3679,40 +3748,26 @@ export default function App() {
         const price = calculateWirePrice(w);
         return [
           WIRING_CATEGORY_LABELS[w.category]?.label ?? w.category,
-          `${w.name}${qty > 1 ? ` (x${qty})` : ""} - N${Math.round(price).toLocaleString()}${w.type === "nice-to-have" ? " (optional)" : ""}`
+          `${w.name}${qty > 1 ? ` (x${qty})` : ""}: ${naira(price)}${w.type === "nice-to-have" ? " (optional)" : ""}`,
         ];
       }),
       ...(sys.wiring_notes ?? []).map(note => ["Sizing", note]),
-      ...(hasPvArray ? [["PV String", `Connect panels in the specified series-parallel configuration to stay within the ${sys.inverter}'s MPPT window.`]] : []),
+      ...(hasPvArray ? [["PV string", `Connect panels in the specified series-parallel configuration to stay within the inverter MPPT window.`]] : []),
     ];
 
     // A unit with no PV array has no wiring guide to print.
     if (guide.length > 0) {
-      const guideY = (doc as any).lastAutoTable.finalY + 15;
-      doc.setFontSize(14);
-      doc.setTextColor(0);
-      doc.text("WIRING & INSTALLATION GUIDE", 20, guideY);
-
-      doc.setFontSize(10);
-      doc.setTextColor(60);
-
-      autoTable(doc, {
-        startY: guideY + 5,
+      y = ensureSpace(doc, y + 9, 34, "Quote");
+      y = sectionHeading(doc, "Wiring and installation guide", y);
+      y = brandTable(doc, {
+        startY: y,
+        head: [["Area", "Details"]],
         body: guide,
-        theme: "plain",
-        styles: { cellPadding: 2, fontSize: 9 },
-        columnStyles: { 0: { fontStyle: 'bold', cellWidth: 30 } }
+        columnStyles: { 0: { fontStyle: "bold", cellWidth: 38 } },
       });
     }
 
-    // Footer
-    const footerY = (doc as any).lastAutoTable.finalY + 20;
-    doc.setFontSize(10);
-    doc.setTextColor(100);
-    doc.text(pdfSettings.footerLine1, 105, footerY, { align: "center" });
-    doc.text(pdfSettings.footerLine2, 105, footerY + 5, { align: "center" });
-
-    doc.save(`SolarSizer_Quote_${quoteId}.pdf`);
+    saveBrandPdf(doc, `SolarSizer_Quote_${quoteId}.pdf`, { notes: [footerLine1, footerLine2] });
 
     // Also export usage profile
     generateUsageProfile(adjustedLoad && (sys.status === "Conditional" || sys.status === "High Risk") ? adjustedLoad.devices : devices);
@@ -4011,6 +4066,13 @@ const liveWiringPrice = liveSizing
       .filter((section) => section.items.length > 0);
   }, [products]);
 
+  // Keep the most-used loads one tap away; the long tail sits behind "More appliances".
+  const quickDevices = masterDevices.filter((md) => md.category !== "internet" && !md.tags.includes("internet"));
+  const commonQuickNames = ["LED Bulb", "Standing Fan", "Ceiling Fan", "Laptop", "Phone Charger", "Refrigerator (Small)", "Air Conditioner (1HP)", "Television (43\")", "Electric Kettle"];
+  const commonQuickDevices = quickDevices.filter((md) => commonQuickNames.includes(md.name));
+  const restQuickDevices = quickDevices.filter((md) => !commonQuickNames.includes(md.name));
+  const LOAD_BARS = [0.08, 0.06, 0.06, 0.06, 0.06, 0.08, 0.12, 0.18, 0.14, 0.10, 0.08, 0.08, 0.10, 0.12, 0.10, 0.08, 0.14, 0.34, 0.82, 1, 0.94, 0.72, 0.40, 0.18];
+
   const scrollToCatalogSection = (id: string) => {
     setSelectedProductTag(id);
     document
@@ -4044,7 +4106,8 @@ const liveWiringPrice = liveSizing
   );
 
   return (
-    <div className="min-h-screen bg-[#F5F5F4] text-[#1C1917] font-sans selection:bg-emerald-100">
+    <div className="app-shell">
+      <a className="skip-link" href="#main">Skip to content</a>
       {/* Comparison Modal - Moved higher in DOM and ensured fixed positioning */}
       <AnimatePresence>
         {showComparison && results && (
@@ -4096,895 +4159,816 @@ const liveWiringPrice = liveSizing
 
       {/* Header */}
       {!isCompact && (
-        <header className="bg-white border-b border-stone-200 sticky top-0 z-10">
-          <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
-                <Sun className="text-white w-5 h-5" />
-              </div>
-              <h1 className="text-xl font-bold tracking-tight">SolarSizer <span className="text-emerald-600">Pro</span></h1>
-            </div>
-            
-            <nav className="hidden md:flex items-center bg-stone-100 p-1 rounded-xl">
-              <button 
-                onClick={() => setActiveTab("calculator")}
-                className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${activeTab === "calculator" ? "bg-white shadow-sm text-emerald-600" : "text-stone-500 hover:text-stone-900"}`}
-              >
-                <Calculator className="w-4 h-4" /> Calculator
+        <header className="site-header">
+          <div className="wrap header-inner">
+            <button type="button" className="brand" onClick={() => setActiveTab("calculator")} aria-label="SolarSizer Pro, go to calculator">
+              <span className="brand-mark" aria-hidden="true"><Sun className="w-5 h-5" /></span>
+              <span className="brand-word">SolarSizer<span className="brand-pro">Pro</span></span>
+            </button>
+
+            <nav className="desk-nav" aria-label="Primary">
+              <button type="button" className="nav-item" aria-current={activeTab === "calculator" ? "page" : undefined} onClick={() => setActiveTab("calculator")}>
+                <Calculator className="w-4 h-4" aria-hidden="true" /> Calculator
               </button>
-              <button 
-                onClick={() => setActiveTab("products")}
-                className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${activeTab === "products" ? "bg-white shadow-sm text-emerald-600" : "text-stone-500 hover:text-stone-900"}`}
-              >
-                <Layers className="w-4 h-4" /> Products
+              <button type="button" className="nav-item" aria-current={activeTab === "products" ? "page" : undefined} onClick={() => setActiveTab("products")}>
+                <Layers className="w-4 h-4" aria-hidden="true" /> Catalog
               </button>
-              <button 
-                onClick={() => setActiveTab("internet")}
-                className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${activeTab === "internet" ? "bg-white shadow-sm text-emerald-600" : "text-stone-500 hover:text-stone-900"}`}
-              >
-                <Wifi className="w-4 h-4" /> Internet
+              <button type="button" className="nav-item" aria-current={activeTab === "internet" ? "page" : undefined} onClick={() => setActiveTab("internet")}>
+                <Wifi className="w-4 h-4" aria-hidden="true" /> Internet
               </button>
-                {isDeveloper && (
-                  <button 
-                    onClick={() => setActiveTab("database")}
-                    className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${activeTab === "database" ? "bg-white shadow-sm text-emerald-600" : "text-stone-500 hover:text-stone-900"}`}
-                  >
-                    <Database className="w-4 h-4" /> Hardware DB
+              {isDeveloper && (
+                <>
+                  <button type="button" className="nav-item" aria-current={activeTab === "database" ? "page" : undefined} onClick={() => setActiveTab("database")}>
+                    <Database className="w-4 h-4" aria-hidden="true" /> Hardware
                   </button>
-                )}
-                {isDeveloper && (
-                  <button 
-                    onClick={() => setActiveTab("logs")}
-                    className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${activeTab === "logs" ? "bg-white shadow-sm text-emerald-600" : "text-stone-500 hover:text-stone-900"}`}
-                  >
-                    <Terminal className="w-4 h-4" /> Logs
+                  <button type="button" className="nav-item" aria-current={activeTab === "logs" ? "page" : undefined} onClick={() => setActiveTab("logs")}>
+                    <Terminal className="w-4 h-4" aria-hidden="true" /> Logs
                   </button>
-                )}
+                </>
+              )}
             </nav>
 
-            <div className="flex items-center gap-3">
-              <button 
-                onClick={() => setShowSaveProfile(true)}
-                className="hidden md:flex bg-emerald-600 text-white px-4 py-2 rounded-full hover:bg-emerald-700 transition-colors items-center gap-2 text-sm font-medium"
-              >
-                <Save className="w-4 h-4" /> Save Profile
+            <div className="header-actions">
+              <button type="button" onClick={() => setShowSaveProfile(true)} className="btn btn-ink btn-sm">
+                <Save className="w-4 h-4" aria-hidden="true" /> Save profile
               </button>
-              <details className="hidden md:block relative">
-                <summary className="list-none cursor-pointer p-2 rounded-full text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors" title="Saved items">
-                  <ChevronDown className="w-5 h-5" />
+              <details className="saved-menu">
+                <summary className="btn btn-ghost btn-sm" aria-label="Saved items">
+                  Saved <ChevronDown className="w-4 h-4" aria-hidden="true" />
                 </summary>
-                <div className="absolute right-0 mt-2 w-48 bg-white rounded-2xl border border-stone-200 shadow-xl p-2 z-20">
+                <div className="saved-pop">
                   <button
+                    type="button"
+                    aria-current={activeTab === "profiles" ? "page" : undefined}
                     onClick={(e) => { setActiveTab("profiles"); e.currentTarget.closest("details")?.removeAttribute("open"); }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-sm font-medium flex items-center gap-2 ${activeTab === "profiles" ? "bg-emerald-50 text-emerald-700" : "text-stone-600 hover:bg-stone-50"}`}
                   >
-                    <FolderOpen className="w-4 h-4" /> Profiles
+                    <FolderOpen className="w-4 h-4" aria-hidden="true" /> Profiles
                   </button>
                   <button
+                    type="button"
+                    aria-current={activeTab === "results" ? "page" : undefined}
                     onClick={(e) => { setActiveTab("results"); e.currentTarget.closest("details")?.removeAttribute("open"); }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-sm font-medium flex items-center gap-2 ${activeTab === "results" ? "bg-emerald-50 text-emerald-700" : "text-stone-600 hover:bg-stone-50"}`}
                   >
-                    <Save className="w-4 h-4" /> Results
+                    <LayoutGrid className="w-4 h-4" aria-hidden="true" /> Saved results
                   </button>
                 </div>
               </details>
-              <div className="hidden md:block h-6 w-px bg-stone-200" />
             </div>
           </div>
         </header>
       )}
 
-      <main className="max-w-7xl mx-auto px-4 py-8">
+      <main id="main" className="wrap main">
         {activeTab === "calculator" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* Left Column: Configuration */}
-            <div className="lg:col-span-5 space-y-8">
-            
-            {/* Region & Battery Preference */}
-            <section className="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 space-y-6">
-              <div>
-                <div className="flex items-center gap-2 mb-4">
-                  <MapPin className="w-5 h-5 text-emerald-600" />
-                  <h2 className="font-semibold text-lg">Project Location</h2>
-                </div>
-                <div className="grid grid-cols-1 gap-2">
-                  {REGIONS.map((r) => (
-                    <button
-                      key={r.value}
-                      onClick={() => setRegion(r.value)}
-                      className={`flex items-center justify-between p-4 rounded-xl border transition-all ${
-                        region === r.value 
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-900" 
-                          : "border-stone-200 hover:border-stone-300 bg-stone-50"
-                      }`}
-                    >
-                      <span className="font-medium">{r.label}</span>
-                      {region === r.value && <CheckCircle2 className="w-5 h-5" />}
-                    </button>
-                  ))}
-                </div>
+          <>
+            <section className="calc-intro" aria-labelledby="calc-title">
+              <div className="calc-intro-copy">
+                <h1 id="calc-title">
+                  Size it{" "}
+                  <span className="ring-word">
+                    right
+                    <svg viewBox="0 0 300 86" preserveAspectRatio="none" aria-hidden="true">
+                      <path d="M12 45 C42 14, 150 3, 236 15 C282 22, 296 44, 280 62 C250 82, 90 86, 34 72 C6 64, -2 44, 14 25" fill="none" stroke="var(--accent)" strokeWidth="4.5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                    </svg>
+                  </span>{" "}
+                  before you buy.
+                </h1>
+                <p>Add each appliance and the hours you run it. SolarSizer tests every inverter, battery and panel combination across a full day, then prices the systems that hold up.</p>
+                <ul className="intro-points">
+                  <li><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> 24-hour load simulation</li>
+                  <li><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Prices in naira</li>
+                  <li><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Kits and custom builds</li>
+                </ul>
               </div>
-
-              <div className="pt-6 border-t border-stone-100">
-                <div className="flex items-center gap-2 mb-4 relative group">
-                  <BatteryIcon className="w-5 h-5 text-emerald-600" />
-                  <h2 className="font-semibold text-lg">Battery Preference</h2>
-                  <span
-                    tabIndex={0}
-                    className="p-0.5 text-stone-400 hover:text-emerald-600 cursor-help rounded-full focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    title="Lithium is 80-100% usable and lasts 3000+ cycles. Lead acid is only 50% usable; deeper discharge causes sulfation and shortens life."
-                  >
-                    <Info className="w-4 h-4" />
-                  </span>
-                  <div className="absolute z-30 top-full left-0 mt-2 w-80 bg-stone-900 text-white text-xs leading-relaxed px-3 py-2.5 rounded-lg shadow-lg opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity pointer-events-none">
-                    <p className="font-bold mb-1">Lithium (LiFePO4)</p>
-                    <p>80–100% of capacity is usable, 3,000+ cycles, lighter, with a BMS that protects the cells.</p>
-                    <p className="font-bold mt-2 mb-1">Lead acid</p>
-                    <p>Only 50% is usable. Each deeper discharge causes sulfation and shortens life, so size the bank for at least twice the usable Wh you need. Cheaper upfront, but heavier, needs ventilation, and lasts 300–500 cycles. Use it only for shallow daily cycling and tight budgets.</p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["any", "lithium", "lead-acid"] as BatteryPreference[]).map((pref) => (
-                    <button
-                      key={pref}
-                      onClick={() => setBatteryPreference(pref)}
-                      className={`px-4 py-2 rounded-xl border text-xs font-bold uppercase transition-all ${
-                        batteryPreference === pref 
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-900" 
-                          : "border-stone-200 hover:border-stone-300 bg-stone-50 text-stone-500"
-                      }`}
-                    >
-                      {pref.replace("-", " ")}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-6 border-t border-stone-100">
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="flex items-center gap-2">
-                    <Scale className="w-5 h-5 text-emerald-600" />
-                    <h2 className="font-semibold text-lg">Tolerance Level</h2>
-                  </div>
-                  <span className="text-sm font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-lg">{tolerance}%</span>
-                </div>
-                <p className="text-xs text-stone-500 mb-4 leading-relaxed">
-                  Adjust how much energy deficit (shortage) you're willing to accept before a system is marked as "Undersized".
-                </p>
-                <input 
-                  type="range" 
-                  min="0" 
-                  max="50" 
-                  step="5"
-                  value={tolerance}
-                  onChange={(e) => setTolerance(parseInt(e.target.value))}
-                  className="w-full h-2 bg-stone-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
-                />
-                <div className="flex justify-between mt-2 text-[10px] font-bold text-stone-400 uppercase tracking-wider">
-                  <span>Strict (0%)</span>
-                  <span>Balanced (20%)</span>
-                  <span>Relaxed (50%)</span>
-                </div>
-              </div>
+              <figure className="calc-intro-figure">
+                <svg className="load-chart" viewBox="0 0 360 150" role="img" aria-label="Illustrative household load across 24 hours, with the highest use between 6 pm and 11 pm.">
+                  <defs>
+                    <pattern id="loadGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+                      <path d="M24 0H0V24" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+                    </pattern>
+                  </defs>
+                  <rect x="0" y="0" width="360" height="112" fill="url(#loadGrid)" />
+                  {LOAD_BARS.map((ratio, i) => {
+                    const barH = Math.max(4, ratio * 88);
+                    const peak = i >= 17 && i <= 21;
+                    return (
+                      <rect
+                        key={i}
+                        x={4 + i * 14.75}
+                        y={110 - barH}
+                        width="9"
+                        height={barH}
+                        rx="2"
+                        fill={peak ? "var(--accent)" : "#3F6A72"}
+                      />
+                    );
+                  })}
+                  <text x="2" y="140" fill="#9FB5B9" fontSize="10.5" textAnchor="start">12 am</text>
+                  <text x="86" y="140" fill="#9FB5B9" fontSize="10.5" textAnchor="middle">6 am</text>
+                  <text x="166" y="140" fill="#9FB5B9" fontSize="10.5" textAnchor="middle">12 pm</text>
+                  <text x="252" y="140" fill="#9FB5B9" fontSize="10.5" textAnchor="middle">6 pm</text>
+                  <text x="358" y="140" fill="#9FB5B9" fontSize="10.5" textAnchor="end">12 am</text>
+                </svg>
+                <figcaption><span className="peak-key" aria-hidden="true" /> Evening peak, 6 pm to 11 pm, is when most homes lean hardest on the battery.</figcaption>
+              </figure>
             </section>
 
-            {/* Undersized Systems Toggle */}
-            <section className="bg-white p-6 rounded-2xl shadow-sm border border-stone-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-5 h-5 text-red-500" />
-                  <div>
-                    <h2 className="font-semibold text-lg">Show Undersized Systems</h2>
-                    <p className="text-xs text-stone-500 mt-0.5">Include systems that fall significantly short of your load and carry blackout warnings</p>
+            <div className="calc-grid">
+              <div className="calc-controls">
+                <section className="panel" aria-labelledby="setup-title">
+                  <div className="panel-head">
+                    <h2 id="setup-title">Set your ground rules</h2>
+                    <p>Location sets peak sun hours. Battery type and shortfall limit decide which systems survive.</p>
                   </div>
-                </div>
-                <button
-                  onClick={() => setShowHighRisk(!showHighRisk)}
-                  className={`w-12 h-6 rounded-full transition-all relative ${showHighRisk ? 'bg-emerald-600' : 'bg-stone-200'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${showHighRisk ? 'left-7' : 'left-1'}`} />
-                </button>
-              </div>
-            </section>
 
-            {/* Device Input */}
-            <section className="bg-white p-6 rounded-2xl shadow-sm border border-stone-200">
-              <div className="flex items-center gap-2 mb-6">
-                <Zap className="w-5 h-5 text-emerald-600" />
-                <h2 className="font-semibold text-lg">Load Profile</h2>
-              </div>
-
-              <div className="space-y-4 mb-8">
-                {masterDevices.length > 0 && (
-                  <div className="mb-4">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Quick Add from Database</label>
-                    <div className="flex flex-wrap gap-2">
-                      {masterDevices
-                        .filter(md => md.category !== "internet" && !md.tags.includes("internet"))
-                        .map(md => (
+                  <fieldset className="field-group">
+                    <legend className="field-legend">
+                      <span>Project location</span>
+                      <span className="legend-note">Peak sun hours</span>
+                    </legend>
+                    <div className="region-options">
+                      {REGIONS.map((r) => (
                         <button
-                          key={md.id}
-                          onClick={() => setNewDevice({
-                            ...newDevice,
-                            name: md.name,
-                            category: md.category,
-                            watts: md.default_watts
-                          })}
-                          className="px-3 py-1.5 bg-stone-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg text-xs font-bold transition-all border border-stone-200"
+                          key={r.value}
+                          type="button"
+                          aria-pressed={region === r.value}
+                          onClick={() => setRegion(r.value)}
+                          className="option-card"
                         >
-                          + {md.name}
+                          <span className="option-title">{r.label}</span>
+                          <span className="option-meta">{LOCATION_PSH[r.value].toFixed(1)} hours a day</span>
+                          {region === r.value && <CheckCircle2 className="w-5 h-5" aria-hidden="true" />}
                         </button>
                       ))}
                     </div>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="col-span-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Device Name</label>
-                    <input 
-                      type="text" 
-                      placeholder="e.g. Living Room AC"
-                      value={newDevice.name}
-                      onChange={e => setNewDevice({...newDevice, name: e.target.value})}
-                      className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                    />
-                    <p className="text-[10px] text-stone-400 mt-1 italic">
-                      Tip: If devices of the same type have different schedules (e.g. 2 ACs), add them as separate line items.
-                    </p>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Category</label>
-                    <select 
-                      value={newDevice.category}
-                      onChange={e => setNewDevice({...newDevice, category: e.target.value as DeviceCategory})}
-                      className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                    >
-                      {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Quantity</label>
-                    <input 
-                      type="number" 
-                      min="1"
-                      value={newDevice.qty}
-                      onChange={e => setNewDevice({...newDevice, qty: e.target.value === "" ? "" : parseInt(e.target.value)})}
-                      className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Watts (per unit)</label>
-                    <input 
-                      type="number" 
-                      placeholder="60"
-                      value={newDevice.watts}
-                      onChange={e => setNewDevice({...newDevice, watts: e.target.value === "" ? "" : parseInt(e.target.value)})}
-                      className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                    />
-                  </div>
-                  <div className="col-span-2 space-y-4">
-                    <div className="flex items-end gap-4">
-                      <div className="flex-1">
-                        <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Start Hour</label>
-                        <select 
-                          value={newRange.start}
-                          onChange={e => setNewRange({...newRange, start: parseInt(e.target.value)})}
-                          className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                        >
-                          {HOUR_OPTIONS.slice(0, 24).map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                        </select>
-                      </div>
-                      <div className="flex-1">
-                        <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">End Hour</label>
-                        <select 
-                          value={newRange.end}
-                          onChange={e => setNewRange({...newRange, end: parseInt(e.target.value)})}
-                          className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-                        >
-                          {HOUR_OPTIONS.slice(1).map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                        </select>
-                      </div>
-                      <button 
-                        onClick={addRange}
-                        className="p-2.5 bg-stone-900 text-white rounded-xl hover:bg-stone-800 transition-colors"
-                        title="Add Time Range"
-                      >
-                        <Plus className="w-5 h-5" />
-                      </button>
-                    </div>
+                  </fieldset>
 
-                    {/* Temporary Ranges List */}
-                    {newDevice.ranges && newDevice.ranges.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {newDevice.ranges.map((r, i) => (
-                          <div key={`${r.start}-${r.end}-${i}`} className="flex items-center gap-2 bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg text-xs font-medium border border-emerald-100">
-                            <span>{getHourLabel(r.start)} - {getHourLabel(r.end)}</span>
-                            <button onClick={() => removeRange(i)} className="hover:text-emerald-900">
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
+                  <fieldset className="field-group">
+                    <legend className="field-legend"><span>Battery type</span></legend>
+                    <div className="segmented segmented-full">
+                      {([["any", "Any type"], ["lithium", "Lithium"], ["lead-acid", "Lead acid"]] as [BatteryPreference, string][]).map(([pref, label]) => (
+                        <button
+                          key={pref}
+                          type="button"
+                          aria-pressed={batteryPreference === pref}
+                          onClick={() => setBatteryPreference(pref)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="field-help">Lithium gives 80–100% usable capacity and 3,000+ cycles. Lead acid gives about 50%, so it needs a larger, heavier bank.</p>
+                  </fieldset>
+
+                  <div className="field-group">
+                    <div className="field-legend">
+                      <label htmlFor="tolerance">Allowed shortfall</label>
+                      <span className="value-badge" aria-hidden="true">{tolerance}%</span>
+                    </div>
+                    <p className="field-help" id="tolerance-help">A system can miss this much of your daily load before it is marked undersized. 20% is a common balance.</p>
+                    <div className="tolerance-row">
+                      <input
+                        id="tolerance"
+                        type="range"
+                        min="0"
+                        max="50"
+                        step="5"
+                        value={tolerance}
+                        aria-valuetext={`${tolerance} percent shortfall allowed`}
+                        aria-describedby="tolerance-help"
+                        onChange={(e) => setTolerance(parseInt(e.target.value))}
+                      />
+                      <span className="value-badge" aria-hidden="true">{tolerance}%</span>
+                    </div>
+                    <div className="range-ends" aria-hidden="true">
+                      <span>0% strict</span>
+                      <span>20% balanced</span>
+                      <span>50% relaxed</span>
+                    </div>
+                  </div>
+
+                  <div className="field-group">
+                    <div className="switch-row">
+                      <div>
+                        <span className="switch-title" id="highrisk-label">Show undersized systems</span>
+                        <span className="switch-help">Include systems above your shortfall limit, marked with the blackout risk.</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showHighRisk}
+                        aria-labelledby="highrisk-label"
+                        className="switch"
+                        onClick={() => setShowHighRisk(!showHighRisk)}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section className="panel" aria-labelledby="load-title">
+                  <div className="panel-head">
+                    <h2 id="load-title">What runs, and when</h2>
+                    <p>Pick a common appliance, or enter the watts from its label. Add each appliance separately when its run hours differ.</p>
+                  </div>
+
+                  {quickDevices.length > 0 && (
+                    <div className="quick-add">
+                      <span className="quick-label">Common appliances</span>
+                      <div className="chip-row">
+                        {commonQuickDevices.map((md) => (
+                          <button
+                            key={md.id}
+                            type="button"
+                            onClick={() => {
+                              setNewDevice({ ...newDevice, name: md.name, category: md.category, watts: md.default_watts });
+                              setDeviceError("");
+                            }}
+                            className="chip"
+                          >
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" /> {md.name}
+                          </button>
                         ))}
                       </div>
+                      {restQuickDevices.length > 0 && (
+                        <details className="more-appliances">
+                          <summary>More appliances ({restQuickDevices.length}) <ChevronDown className="w-4 h-4" aria-hidden="true" /></summary>
+                          <div className="chip-row">
+                            {restQuickDevices.map((md) => (
+                              <button
+                                key={md.id}
+                                type="button"
+                                onClick={() => {
+                                  setNewDevice({ ...newDevice, name: md.name, category: md.category, watts: md.default_watts });
+                                  setDeviceError("");
+                                }}
+                                className="chip"
+                              >
+                                <Plus className="w-3.5 h-3.5" aria-hidden="true" /> {md.name}
+                              </button>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="form-grid">
+                    <div className="span-2">
+                      <label htmlFor="device-name" className="field-label">Appliance name</label>
+                      <input
+                        id="device-name"
+                        type="text"
+                        autoComplete="off"
+                        placeholder="Living room AC"
+                        value={newDevice.name}
+                        aria-invalid={deviceError.includes("name") ? true : undefined}
+                        aria-describedby="device-name-hint"
+                        onChange={(e) => { setNewDevice({ ...newDevice, name: e.target.value }); if (deviceError) setDeviceError(""); }}
+                        className="field-input"
+                      />
+                      <p className="field-hint" id="device-name-hint">Use a name you will recognise in the results, such as Front AC or Freezer.</p>
+                    </div>
+                    <div>
+                      <label htmlFor="device-category" className="field-label">Category</label>
+                      <select
+                        id="device-category"
+                        value={newDevice.category}
+                        onChange={(e) => setNewDevice({ ...newDevice, category: e.target.value as DeviceCategory })}
+                        className="field-input"
+                      >
+                        {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="device-qty" className="field-label">Quantity</label>
+                      <input
+                        id="device-qty"
+                        type="number"
+                        inputMode="numeric"
+                        min="1"
+                        value={newDevice.qty}
+                        onChange={(e) => { setNewDevice({ ...newDevice, qty: e.target.value === "" ? "" : parseInt(e.target.value) }); if (deviceError) setDeviceError(""); }}
+                        className="field-input"
+                      />
+                    </div>
+                    <div className="span-2">
+                      <label htmlFor="device-watts" className="field-label">Watts per unit</label>
+                      <input
+                        id="device-watts"
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        placeholder="1500"
+                        value={newDevice.watts}
+                        aria-invalid={deviceError.includes("watts") ? true : undefined}
+                        onChange={(e) => { setNewDevice({ ...newDevice, watts: e.target.value === "" ? "" : parseInt(e.target.value) }); if (deviceError) setDeviceError(""); }}
+                        className="field-input"
+                      />
+                    </div>
+                    <div className="span-2">
+                      <div className="time-row">
+                        <div>
+                          <label htmlFor="range-start" className="field-label">Starts at</label>
+                          <select
+                            id="range-start"
+                            value={newRange.start}
+                            onChange={(e) => setNewRange({ ...newRange, start: parseInt(e.target.value) })}
+                            className="field-input"
+                          >
+                            {HOUR_OPTIONS.slice(0, 24).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="range-end" className="field-label">Ends at</label>
+                          <select
+                            id="range-end"
+                            value={newRange.end}
+                            onChange={(e) => setNewRange({ ...newRange, end: parseInt(e.target.value) })}
+                            className="field-input"
+                          >
+                            {HOUR_OPTIONS.slice(1).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { addRange(); if (deviceError) setDeviceError(""); }}
+                          className="btn btn-outline btn-icon"
+                          aria-label="Add another time block"
+                          title="Add another time block"
+                        >
+                          <Plus className="w-5 h-5" aria-hidden="true" />
+                        </button>
+                      </div>
+                      {newDevice.ranges && newDevice.ranges.length > 0 && (
+                        <div className="range-chips">
+                          {newDevice.ranges.map((r, i) => (
+                            <span key={`${r.start}-${r.end}-${i}`} className="range-chip">
+                              {getHourLabel(r.start)} to {getHourLabel(r.end)}
+                              <button type="button" onClick={() => removeRange(i)} aria-label={`Remove ${getHourLabel(r.start)} to ${getHourLabel(r.end)}`}>
+                                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {deviceError && (
+                    <p className="field-error" role="alert" style={{ marginTop: 14 }}>
+                      <AlertCircle className="w-4 h-4" aria-hidden="true" /> {deviceError}
+                    </p>
+                  )}
+
+                  <div style={{ marginTop: 16, display: "grid", gap: 6 }}>
+                    <button type="button" onClick={addDevice} className="btn btn-primary btn-block">
+                      {editingDeviceId ? <Save className="w-4 h-4" aria-hidden="true" /> : <Plus className="w-4 h-4" aria-hidden="true" />}
+                      {editingDeviceId ? "Update appliance" : "Add to profile"}
+                    </button>
+                    {editingDeviceId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingDeviceId(null);
+                          setDeviceError("");
+                          setNewDevice({ name: "", category: "electronics", qty: 1, watts: 0, ranges: [] });
+                        }}
+                        className="btn btn-ghost btn-block"
+                      >
+                        Cancel edit
+                      </button>
                     )}
                   </div>
-                </div>
-                <button 
-                  onClick={addDevice}
-                  className={`w-full py-3 ${editingDeviceId ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'} text-white rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 shadow-lg`}
-                >
-                  {editingDeviceId ? <Save className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
-                  {editingDeviceId ? "Update Device" : "Add to Profile"}
-                </button>
-                {editingDeviceId && (
-                  <button 
-                    onClick={() => {
-                      setEditingDeviceId(null);
-                      setNewDevice({ name: "", category: "electronics", qty: 1, watts: 0, ranges: [] });
-                    }}
-                    className="w-full py-2 text-stone-500 text-sm font-medium hover:text-stone-800 transition-colors"
-                  >
-                    Cancel Edit
-                  </button>
-                )}
-              </div>
 
-              {/* Device List */}
-              <div className="space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400">Current Load Items</h3>
-                <AnimatePresence mode="popLayout">
-                  {devices.length === 0 ? (
-                    <div className="text-center py-8 text-stone-400 border-2 border-dashed border-stone-100 rounded-2xl">
-                      No devices added yet
+                  <div className="device-list">
+                    <div className="device-list-head">
+                      <h3>Appliances on this profile</h3>
+                      <span className="device-count">{devices.length} {devices.length === 1 ? "item" : "items"}</span>
                     </div>
-                  ) : (
-                    devices.map((d) => (
-                      <motion.div
-                        key={d.id}
-                        layout
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.95 }}
-                        className="flex items-center justify-between p-3 bg-stone-50 border border-stone-200 rounded-xl group"
-                      >
-                        <div>
-                          <p className="font-semibold text-sm">{d.name}</p>
-                          <div className="flex flex-wrap gap-x-2 text-xs text-stone-500">
-                            <span>{d.qty}x {d.watts}W</span>
-                            <span className="text-stone-300">·</span>
-                            {d.ranges.length > 0 && (
-                              <div className="flex gap-1">
+                    <AnimatePresence mode="popLayout">
+                      {devices.length === 0 ? (
+                        <p className="empty-line">No appliances yet. Pick one above, set its hours, then add it to the profile.</p>
+                      ) : (
+                        devices.map((d) => (
+                          <motion.div
+                            key={d.id}
+                            layout
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -8 }}
+                            transition={{ duration: 0.2 }}
+                            className="device-row"
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <p className="device-name">{d.name}</p>
+                              <div className="device-meta">
+                                <span>{d.qty} × {d.watts} W</span>
                                 {d.ranges.map((r, i) => {
                                   const isEditingInline = editingRangeDeviceId === d.id && editingRangeIndex === i;
                                   if (isEditingInline) {
                                     return (
-                                      <div key={`${d.id}-inline-edit-${i}`} className="flex items-center gap-1 bg-amber-50 px-2 py-1 rounded">
+                                      <span key={`${d.id}-inline-edit-${i}`} className="inline-range-edit">
                                         <select
                                           value={tempRange.start}
+                                          aria-label="New start hour"
                                           onChange={(e) => setTempRange({ ...tempRange, start: parseInt(e.target.value) })}
-                                          className="text-xs w-10 bg-white border border-stone-200 rounded"
                                         >
-                                          {HOUR_OPTIONS.slice(0, 24).map(opt => (
-                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                          ))}
+                                          {HOUR_OPTIONS.slice(0, 24).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                                         </select>
-                                        <span className="text-stone-500">-</span>
+                                        <span aria-hidden="true">to</span>
                                         <select
                                           value={tempRange.end}
+                                          aria-label="New end hour"
                                           onChange={(e) => setTempRange({ ...tempRange, end: parseInt(e.target.value) })}
-                                          className="text-xs w-10 bg-white border border-stone-200 rounded"
                                         >
-                                          {HOUR_OPTIONS.slice(1).map(opt => (
-                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                          ))}
+                                          {HOUR_OPTIONS.slice(1).map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                                         </select>
-                                        <button 
-                                          onClick={saveEditedRange}
-                                          className="text-emerald-600 hover:text-emerald-700 text-xs font-bold"
-                                        >
-                                          Save
-                                        </button>
-                                        <button 
-                                          onClick={cancelEditingRange}
-                                          className="text-stone-400 hover:text-stone-600 text-xs"
-                                        >
-                                          ✕
-                                        </button>
-                                      </div>
+                                        <button type="button" onClick={saveEditedRange} className="link-btn">Save</button>
+                                        <button type="button" onClick={cancelEditingRange} className="link-btn">Cancel</button>
+                                      </span>
                                     );
                                   }
                                   return (
-                                    <span 
-                                      key={`${d.id}-${r.start}-${r.end}-${i}`} 
-                                      className="cursor-pointer hover:bg-emerald-100 hover:text-emerald-800 px-1.5 py-0.5 rounded transition-colors"
+                                    <button
+                                      key={`${d.id}-${r.start}-${r.end}-${i}`}
+                                      type="button"
+                                      className="range-edit-link"
+                                      title="Change these hours"
                                       onClick={() => startEditingRange(d.id, i, r)}
                                     >
-                                      {getHourLabel(r.start)}-{getHourLabel(r.end)}
-                                    </span>
+                                      {getHourLabel(r.start)} to {getHourLabel(r.end)}
+                                    </button>
                                   );
                                 })}
                               </div>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button 
-                            onClick={() => startEditingDevice(d)}
-                            className="p-2 text-stone-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
-                          >
-                            <Settings className="w-4 h-4" />
-                          </button>
-                          <button 
-                            onClick={() => removeDevice(d.id)}
-                            className="p-2 text-stone-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </motion.div>
-                    ))
-                  )}
-                </AnimatePresence>
-              </div>
-            </section>
-        </div>
-
-        {/* Right Column: Results */}
-        <div className="lg:col-span-7 space-y-8">
-            {!results ? (
-              <div className="min-h-[420px] flex flex-col items-center justify-center text-center p-12 bg-white rounded-3xl border border-stone-200 border-dashed">
-                <div className="w-16 h-16 bg-stone-100 rounded-full flex items-center justify-center mb-4">
-                  <Calculator className="w-8 h-8 text-stone-400" />
-                </div>
-                <h3 className="text-xl font-bold mb-2">Ready to Calculate</h3>
-                <p className="text-stone-500 max-w-xs">
-                  Add your devices and select your region to see optimal solar configurations.
-                </p>
-              </div>
-            ) : (
-              <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="space-y-8"
-              >
-                {/* Analysis Summary */}
-                <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="bg-white p-6 rounded-2xl shadow-sm border border-stone-200">
-                    <p className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">Peak Surge</p>
-                    <p className="text-2xl font-bold text-stone-900">{results.analysis.max_surge}W</p>
-                    <div className="mt-2 flex items-center gap-1 text-xs text-stone-400">
-                      <Info className="w-3 h-3" />
-                      <span>Critical for Inverter sizing</span>
-                    </div>
-                  </div>
-                  <div className="bg-white p-6 rounded-2xl shadow-sm border border-stone-200">
-                    <p className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">Night Usage</p>
-                    <p className="text-2xl font-bold text-stone-900">{results.analysis.nighttime_wh}Wh</p>
-                    <div className="mt-2 flex items-center gap-1 text-xs text-stone-400">
-                      <Info className="w-3 h-3" />
-                      <span>Critical for Battery sizing</span>
-                    </div>
-                  </div>
-                  <div className="bg-white p-6 rounded-2xl shadow-sm border border-stone-200">
-                    <p className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">Daily Total</p>
-                    <p className="text-2xl font-bold text-stone-900">{results.analysis.total_daily_wh}Wh</p>
-                    <div className="mt-2 flex items-center gap-1 text-xs text-stone-400">
-                      <Info className="w-3 h-3" />
-                      <span>Critical for Panel sizing</span>
-                    </div>
+                            </div>
+                            <div className="device-actions">
+                              <button type="button" onClick={() => startEditingDevice(d)} className="icon-plain" aria-label={`Edit ${d.name}`} title="Edit appliance">
+                                <Settings className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                              <button type="button" onClick={() => removeDevice(d.id)} className="icon-plain danger" aria-label={`Remove ${d.name}`} title="Remove appliance">
+                                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </motion.div>
+                        ))
+                      )}
+                    </AnimatePresence>
                   </div>
                 </section>
+              </div>
 
-                {/* System Options */}
-                <section className="space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <h2 className="font-bold text-xl flex items-center gap-2">
-                        <BatteryIcon className="w-6 h-6 text-emerald-600" />
-                        Recommended Systems
-                      </h2>
-                      <div className="flex flex-col gap-1">
-                        <div className="flex bg-stone-100 p-1 rounded-xl w-fit">
-                          <button 
-                            onClick={() => setResultFilter("all")}
-                            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${resultFilter === "all" ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
-                          >
-                            Full Results
-                          </button>
-                          <button 
-                            onClick={() => setResultFilter("kits")}
-                            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${resultFilter === "kits" ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
-                          >
-                            Kits
-                          </button>
-                          <button 
-                            onClick={() => setResultFilter("powerstations")}
-                            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${resultFilter === "powerstations" ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500 hover:text-stone-700'}`}
-                          >
-                            Powerstations
-                          </button>
-                        </div>
-                        <p className="text-[10px] text-stone-500 ml-1">
-                          Students and young professionals: for easy simple solutions that don't require complex installations, toggle on powerstations or kits.
-                        </p>
-                      </div>
+              <div className="calc-results" id="results">
+                {!results ? (
+                  <section className="sheet-empty" aria-labelledby="empty-title">
+                    <div className="sheet-arrow" aria-hidden="true">
+                      <svg width="42" height="20" viewBox="0 0 42 20" fill="none">
+                        <path d="M40 5 C28 3 15 7 5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                        <path d="M5 15 L12 14 M5 15 L8 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                      </svg>
+                      Start with what you run
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm text-stone-500">{results.systems.length} configurations found</span>
-                      <div className="flex gap-2">
-                        <button 
-                          onClick={() => exportResultsToPDF(results)}
-                          className="bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 hover:bg-emerald-100 transition-all border border-emerald-100"
-                        >
-                          <Download className="w-3.5 h-3.5" /> Export Report
-                        </button>
-                        <button 
-                          onClick={saveAnalysis}
-                          className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-sm"
-                        >
-                          <Save className="w-3.5 h-3.5" /> Save Analysis
-                        </button>
+                    <h2 id="empty-title">Your sizing sheet starts here.</h2>
+                    <p>Add one appliance to see the systems that can carry it. Every result shows the effect on surge, night use, daily energy and cost.</p>
+                    <ol className="sheet-steps">
+                      <li><span aria-hidden="true">1</span> Pick your location, battery type and shortfall limit.</li>
+                      <li><span aria-hidden="true">2</span> Add each appliance with the hours it runs.</li>
+                      <li><span aria-hidden="true">3</span> Compare the systems that pass the 24-hour check, then save or export the one that fits.</li>
+                    </ol>
+                  </section>
+                ) : (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="results-content"
+                  >
+                    <section className="load-band" aria-label="Load summary">
+                      <div className="load-metric">
+                        <span className="load-k">Peak surge</span>
+                        <span className="load-v">{Math.round(results.analysis.max_surge).toLocaleString("en-NG")}<small>W</small></span>
+                        <span className="load-note">Sizes the inverter</span>
                       </div>
-                    </div>
-                  </div>
+                      <div className="load-metric">
+                        <span className="load-k">Night use</span>
+                        <span className="load-v">{Math.round(results.analysis.nighttime_wh).toLocaleString("en-NG")}<small>Wh</small></span>
+                        <span className="load-note">Sizes the battery bank</span>
+                      </div>
+                      <div className="load-metric">
+                        <span className="load-k">Daily total</span>
+                        <span className="load-v">{Math.round(results.analysis.total_daily_wh).toLocaleString("en-NG")}<small>Wh</small></span>
+                        <span className="load-note">Sizes the solar array</span>
+                      </div>
+                    </section>
 
-                  {results.systems.length === 0 ? (
-                    <div className="bg-amber-50 border border-amber-200 p-6 rounded-2xl flex gap-4">
-                      <AlertCircle className="w-6 h-6 text-amber-600 shrink-0" />
+                    <div className="results-head">
                       <div>
-                        <h4 className="font-bold text-amber-900">No Matching Systems</h4>
-                        <p className="text-sm text-amber-700 mt-1">
-                          Your load requirements exceed the safety limits of our current hardware database. 
-                          Try reducing your peak load or nighttime usage.
-                        </p>
+                        <h2>Systems that fit your load</h2>
+                        <p role="status">{results.systems.length} configurations found, cheapest first.</p>
+                      </div>
+                      <div className="results-actions">
+                        <button type="button" onClick={() => exportResultsToPDF(results)} className="btn btn-outline btn-sm">
+                          <Download className="w-4 h-4" aria-hidden="true" /> Export report
+                        </button>
+                        <button type="button" onClick={saveAnalysis} className="btn btn-outline btn-sm">
+                          <Save className="w-4 h-4" aria-hidden="true" /> Save analysis
+                        </button>
                       </div>
                     </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {(() => {
-                        const filteredSystems = results.systems.filter(s => {
-                          if (resultFilter === "kits") return s.is_preconfigured && s.product_id;
-                          if (resultFilter === "powerstations") return s.is_preconfigured && !s.product_id;
-                          return true;
-                        });
 
-                        const sortedSystems = [...filteredSystems].sort((a, b) => {
-                          const statusOrder: Record<string, number> = { "Optimal": 0, "Conditional": 1, "High Risk": 2 };
-                          if (statusOrder[a.status] !== statusOrder[b.status]) {
-                            return statusOrder[a.status] - statusOrder[b.status];
-                          }
-                          return a.total_price - b.total_price;
-                        });
+                    <div className="filter-row">
+                      <div className="segmented" role="group" aria-label="Filter systems by build type">
+                        <button type="button" aria-pressed={resultFilter === "all"} onClick={() => { setResultFilter("all"); setCurrentPage(1); }}>All systems</button>
+                        <button type="button" aria-pressed={resultFilter === "kits"} onClick={() => { setResultFilter("kits"); setCurrentPage(1); }}>Kits</button>
+                        <button type="button" aria-pressed={resultFilter === "powerstations"} onClick={() => { setResultFilter("powerstations"); setCurrentPage(1); }}>Powerstations</button>
+                      </div>
+                      <p className="filter-note">Kits and powerstations are plug-in systems. Everything else is a custom build.</p>
+                    </div>
 
-                        // Categorize for "cheapest of each category first"
-                        const categories = ["Optimal", "Conditional", "High Risk"];
-                        const cheapestOfEach = categories.map(cat => 
-                          sortedSystems.find(s => s.status === cat)
-                        ).filter(Boolean) as SystemCombination[];
+                    {results.systems.length === 0 ? (
+                      <div className="no-match" role="status">
+                        <AlertCircle className="w-5 h-5" aria-hidden="true" />
+                        <div>
+                          <h3>No system in the catalog can carry this load.</h3>
+                          <p>Your load is above the safety limit of the current hardware. Reduce the peak surge or the night use, or add a larger inverter to the hardware list.</p>
+                        </div>
+                      </div>
+                    ) : (() => {
+                      const filteredSystems = results.systems.filter((s) => {
+                        if (resultFilter === "kits") return s.is_preconfigured && s.product_id;
+                        if (resultFilter === "powerstations") return s.is_preconfigured && !s.product_id;
+                        return true;
+                      });
 
-                        const remaining = sortedSystems.filter(s => 
-                          !cheapestOfEach.some(c => c === s)
-                        );
-
-                        const finalDisplay = [...cheapestOfEach, ...remaining];
-                        
-                        // Pagination
-                        const totalPages = Math.ceil(finalDisplay.length / itemsPerPage);
-                        const startIndex = (currentPage - 1) * itemsPerPage;
-                        const paginatedItems = finalDisplay.slice(startIndex, startIndex + itemsPerPage);
-                        const pageWindowSize = 5;
-                        const pageWindowStart = Math.max(1, Math.min(currentPage - Math.floor(pageWindowSize / 2), totalPages - pageWindowSize + 1));
-                        const pageWindowEnd = Math.min(totalPages, pageWindowStart + pageWindowSize - 1);
-                        const visiblePages = Array.from({ length: pageWindowEnd - pageWindowStart + 1 }, (_, i) => pageWindowStart + i);
-
+                      if (filteredSystems.length === 0) {
                         return (
-                          <>
-                            {paginatedItems.map((sys, idx) => (
-                              <motion.div
-                                key={getSystemKey(sys, startIndex + idx)}
-                                initial={{ opacity: 0, x: 20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                transition={{ delay: idx * 0.05 }}
-                                className={`bg-white p-6 rounded-2xl shadow-sm border transition-all group relative overflow-hidden ${
-                                  isSelectedForComparison(sys) ? 'border-emerald-500 ring-2 ring-emerald-500/10' : 'border-stone-200 hover:border-emerald-500'
-                                }`}
-                              >
-                                {startIndex + idx < cheapestOfEach.length && (
-                                  <div className="absolute top-0 right-0 bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-bl-xl">
-                                    {sys.status === "Optimal" ? "Perfect Match" : sys.status === "Conditional" ? "Budget Option" : "Undersized Entry"}
-                                  </div>
-                                )}
-                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                                  <div className="space-y-4 flex-1">
-                                    <div className="flex items-center gap-3">
-                                      <div className="p-2 bg-stone-100 rounded-lg">
-                                        <Zap className="w-5 h-5 text-stone-600" />
+                          <div className="no-match" role="status">
+                            <Info className="w-5 h-5" aria-hidden="true" />
+                            <div>
+                              <h3>No {resultFilter} fit this load.</h3>
+                              <p>Switch to All systems to see custom builds that pass the 24-hour check.</p>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const sortedSystems = [...filteredSystems].sort((a, b) => {
+                        const statusOrder: Record<string, number> = { "Optimal": 0, "Conditional": 1, "High Risk": 2 };
+                        if (statusOrder[a.status] !== statusOrder[b.status]) {
+                          return statusOrder[a.status] - statusOrder[b.status];
+                        }
+                        return a.total_price - b.total_price;
+                      });
+
+                      const categories = ["Optimal", "Conditional", "High Risk"];
+                      const cheapestOfEach = categories
+                        .map((cat) => sortedSystems.find((s) => s.status === cat))
+                        .filter(Boolean) as SystemCombination[];
+                      const remaining = sortedSystems.filter((s) => !cheapestOfEach.some((c) => c === s));
+                      const finalDisplay = [...cheapestOfEach, ...remaining];
+
+                      const totalPages = Math.ceil(finalDisplay.length / itemsPerPage);
+                      const startIndex = (currentPage - 1) * itemsPerPage;
+                      const paginatedItems = finalDisplay.slice(startIndex, startIndex + itemsPerPage);
+                      const pageWindowSize = 5;
+                      const pageWindowStart = Math.max(1, Math.min(currentPage - Math.floor(pageWindowSize / 2), totalPages - pageWindowSize + 1));
+                      const pageWindowEnd = Math.min(totalPages, pageWindowStart + pageWindowSize - 1);
+                      const visiblePages = Array.from({ length: pageWindowEnd - pageWindowStart + 1 }, (_, i) => pageWindowStart + i);
+
+                      return (
+                        <>
+                          <div className="sys-list">
+                            {paginatedItems.map((sys, idx) => {
+                              const selected = isSelectedForComparison(sys);
+                              const statusLabel = sys.status === "Optimal" ? "Fully covered" : sys.status === "Conditional" ? "Within tolerance" : "Undersized";
+                              const statusClass = sys.status === "Optimal" ? "status-good" : sys.status === "Conditional" ? "status-mid" : "status-risk";
+                              const adviceClass = sys.status === "Optimal" ? "advice-good" : sys.status === "Conditional" ? "advice-mid" : "advice-risk";
+                              return (
+                                <motion.article
+                                  key={getSystemKey(sys, startIndex + idx)}
+                                  initial={{ opacity: 0, y: 8 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{ duration: 0.25, delay: Math.min(idx, 4) * 0.03 }}
+                                  className={`sys-card${selected ? " is-selected" : ""}`}
+                                >
+                                  <div className="sys-main">
+                                    <div className="sys-top">
+                                      <div>
+                                        <p className={`sys-status ${statusClass}`}>
+                                          {sys.status === "Optimal" ? <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> : <AlertCircle className="w-4 h-4" aria-hidden="true" />}
+                                          {statusLabel}
+                                        </p>
+                                        <h3>{sys.inverter}</h3>
+                                      </div>
+                                    </div>
+
+                                    <div className="sys-specs">
+                                      <div>
+                                        <span className="spec-label"><BatteryIcon className="w-4 h-4" aria-hidden="true" /> Battery bank</span>
+                                        <p className="spec-value">{sys.battery_config}</p>
                                       </div>
                                       <div>
-                                        <div className="flex items-center gap-2">
-                                          <h3 className="font-bold text-lg">{sys.inverter}</h3>
-                                          {sys.status === "Optimal" ? (
-                                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase rounded-full flex items-center gap-1">
-                                              <CheckCircle2 className="w-3 h-3" /> Perfect Match
-                                            </span>
-                                          ) : sys.status === "High Risk" ? (
-                                            <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold uppercase rounded-full flex items-center gap-1">
-                                              <AlertCircle className="w-3 h-3" /> Undersized
-                                            </span>
-                                          ) : (
-                                            <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-bold uppercase rounded-full flex items-center gap-1">
-                                              <AlertCircle className="w-3 h-3" /> Budget Option
-                                            </span>
-                                          )}
-                                        </div>
-                                        <p className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Hybrid System Core</p>
-                                      </div>
-                                    </div>
-                                    
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                      <div className="flex items-start gap-2">
-                                        <BatteryIcon className="w-4 h-4 text-emerald-600 mt-0.5" />
-                                        <div>
-                                          <p className="text-sm font-semibold">{sys.battery_config}</p>
-                                          <p className="text-xs text-stone-500">Storage Configuration</p>
-                                        </div>
-                                      </div>
-                                      <div className="flex items-start gap-2">
-                                        <Sun className="w-4 h-4 text-amber-500 mt-0.5" />
-                                        <div>
-                                          <p className="text-sm font-semibold">{sys.panel_config}</p>
-                                          <p className="text-xs text-stone-500">{Math.round(sys.array_size_w || 0)}W Array • {sys.daily_yield.toFixed(0)}Wh/day</p>
-                                        </div>
+                                        <span className="spec-label"><Sun className="w-4 h-4" aria-hidden="true" /> Solar array</span>
+                                        <p className="spec-value">{sys.panel_config}</p>
+                                        <span className="spec-sub">{Math.round(sys.array_size_w || 0).toLocaleString("en-NG")} W array, {Math.round(sys.daily_yield).toLocaleString("en-NG")} Wh a day</span>
                                       </div>
                                     </div>
 
-                                    {/* Advice Section */}
-                                    <div className={`p-3 rounded-xl text-xs flex gap-2 items-start ${
-                                      sys.status === 'Optimal' ? 'bg-emerald-50 text-emerald-800 border border-emerald-100' : 
-                                      sys.status === 'High Risk' ? 'bg-red-50 text-red-800 border border-red-100' :
-                                      'bg-amber-50 text-amber-800 border border-amber-100'
-                                    }`}>
-                                      {sys.status === 'Optimal' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <Info className="w-4 h-4 shrink-0" />}
-                                      <p>{sys.advice}</p>
-                                    </div>
+                                    <p className={`sys-advice ${adviceClass}`}>{sys.advice}</p>
                                   </div>
 
-                                  <div className="md:text-right pt-4 md:pt-0 border-t md:border-t-0 border-stone-100">
-                                    <p className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-1">Estimated Cost</p>
-                                    <p className="text-3xl font-black text-stone-900">
-                                      <span className="text-sm font-bold mr-1">NGN</span>
-                                      {sys.total_price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                    </p>
-                                    <div className="mt-4 flex flex-col gap-2">
-                                      <button 
-                                        onClick={() => { setDetailSource("results"); setSelectedSystemDetails(sys); }}
-                                        className="w-full px-6 py-2.5 bg-stone-900 text-white rounded-xl font-semibold hover:bg-stone-800 transition-all flex items-center justify-center gap-2"
-                                      >
-                                        View Details <ChevronRight className="w-4 h-4" />
-                                      </button>
-                                      <div className="flex gap-2">
-                                        <button 
-                                          onClick={() => setSelectedSystemLog(sys.log)}
-                                          className="p-2.5 bg-stone-100 text-stone-600 rounded-xl hover:bg-stone-200 transition-all flex items-center justify-center"
-                                          title="View Calculation Logs"
-                                        >
-                                          <ListIcon className="w-5 h-5" />
-                                        </button>
-                                        <button 
-                                          onClick={() => toggleComparison(sys)}
-                                          className={`flex-1 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
-                                            isSelectedForComparison(sys)
-                                            ? 'bg-emerald-600 text-white shadow-md'
-                                            : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                                          }`}
-                                        >
-                                          <Scale className="w-4 h-4" /> 
-                                          {isSelectedForComparison(sys) ? "Selected" : "Compare"}
-                                        </button>
-                                        <button 
-                                          onClick={() => saveResult(sys)}
-                                          className="p-2.5 bg-emerald-50 text-emerald-700 rounded-xl hover:bg-emerald-100 transition-all flex items-center justify-center"
-                                          title="Save this configuration"
-                                        >
-                                          <Save className="w-5 h-5" />
-                                        </button>
-                                        {isDeveloper && (
-                                          <button 
-                                            onClick={() => openPromoteEditor(sys)}
-                                            className="p-2.5 bg-blue-50 text-blue-700 rounded-xl hover:bg-blue-100 transition-all flex items-center justify-center"
-                                            title="Promote to Product"
-                                          >
-                                            <Layers className="w-5 h-5" />
-                                          </button>
-                                        )}
-                                      </div>
+                                  <div className="sys-buy">
+                                    <div>
+                                      <p className="cost-label">Estimated cost</p>
+                                      <p className="cost"><span className="naira">NGN</span> {Math.round(sys.total_price).toLocaleString("en-NG")}</p>
                                     </div>
-                                  </div>
-                                </div>
-                              </motion.div>
-                            ))}
-
-                            {/* Pagination Controls */}
-                            {totalPages > 1 && (
-                              <div className="flex flex-col items-center gap-2 pt-8">
-                                <div className="flex items-center justify-center gap-2 max-w-full overflow-x-auto">
-                                  <button
-                                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                                    disabled={currentPage === 1}
-                                    className="p-2 bg-white border border-stone-200 rounded-xl disabled:opacity-50 hover:bg-stone-50 transition-all shrink-0"
-                                    title="Previous page"
-                                  >
-                                    <ChevronLeft className="w-5 h-5" />
-                                  </button>
-                                  {pageWindowStart > 1 && (
-                                    <>
-                                      <button
-                                        onClick={() => setCurrentPage(1)}
-                                        className="w-10 h-10 rounded-xl font-bold text-sm bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 transition-all shrink-0"
-                                      >
-                                        1
-                                      </button>
-                                      {pageWindowStart > 2 && <span className="px-1 text-stone-400">…</span>}
-                                    </>
-                                  )}
-                                  {visiblePages.map(page => (
                                     <button
-                                      key={page}
-                                      onClick={() => setCurrentPage(page)}
-                                      className={`w-10 h-10 rounded-xl font-bold text-sm transition-all shrink-0 ${
-                                        currentPage === page 
-                                        ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20' 
-                                        : 'bg-white border border-stone-200 text-stone-600 hover:bg-stone-50'
-                                      }`}
+                                      type="button"
+                                      onClick={() => { setDetailSource("results"); setSelectedSystemDetails(sys); }}
+                                      className="btn btn-ink btn-block"
                                     >
-                                      {page}
+                                      View details <ChevronRight className="w-4 h-4" aria-hidden="true" />
                                     </button>
-                                  ))}
-                                  {pageWindowEnd < totalPages && (
-                                    <>
-                                      {pageWindowEnd < totalPages - 1 && <span className="px-1 text-stone-400">…</span>}
+                                    <div className="sys-actions">
                                       <button
-                                        onClick={() => setCurrentPage(totalPages)}
-                                        className="w-10 h-10 rounded-xl font-bold text-sm bg-white border border-stone-200 text-stone-600 hover:bg-stone-50 transition-all shrink-0"
+                                        type="button"
+                                        aria-pressed={selected}
+                                        onClick={() => toggleComparison(sys)}
+                                        className={`btn grow ${selected ? "btn-selected" : "btn-outline"}`}
                                       >
-                                        {totalPages}
+                                        <Scale className="w-4 h-4" aria-hidden="true" /> {selected ? "Selected" : "Compare"}
                                       </button>
-                                    </>
-                                  )}
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedSystemLog(sys.log)}
+                                        className="btn btn-outline btn-icon"
+                                        aria-label={`View calculation log for ${sys.inverter}`}
+                                        title="View calculation log"
+                                      >
+                                        <ListIcon className="w-4 h-4" aria-hidden="true" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => saveResult(sys)}
+                                        className="btn btn-outline btn-icon"
+                                        aria-label={`Save ${sys.inverter} configuration`}
+                                        title="Save this configuration"
+                                      >
+                                        <Save className="w-4 h-4" aria-hidden="true" />
+                                      </button>
+                                      {isDeveloper && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openPromoteEditor(sys)}
+                                          className="btn btn-outline btn-icon"
+                                          aria-label={`Promote ${sys.inverter} to the catalog`}
+                                          title="Promote to product"
+                                        >
+                                          <Layers className="w-4 h-4" aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </motion.article>
+                              );
+                            })}
+                          </div>
+
+                          {totalPages > 1 && (
+                            <nav className="pagination" aria-label="Result pages">
+                              <div className="pagination-row">
+                                <button
+                                  type="button"
+                                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                                  disabled={currentPage === 1}
+                                  className="page-btn"
+                                  aria-label="Previous page"
+                                >
+                                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                                </button>
+                                {pageWindowStart > 1 && (
+                                  <>
+                                    <button type="button" onClick={() => setCurrentPage(1)} className="page-btn">1</button>
+                                    {pageWindowStart > 2 && <span aria-hidden="true">…</span>}
+                                  </>
+                                )}
+                                {visiblePages.map((page) => (
                                   <button
-                                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                                    disabled={currentPage === totalPages}
-                                    className="p-2 bg-white border border-stone-200 rounded-xl disabled:opacity-50 hover:bg-stone-50 transition-all shrink-0"
-                                    title="Next page"
+                                    key={page}
+                                    type="button"
+                                    onClick={() => setCurrentPage(page)}
+                                    aria-current={currentPage === page ? "page" : undefined}
+                                    className="page-btn"
                                   >
-                                    <ChevronRight className="w-5 h-5" />
+                                    {page}
                                   </button>
-                                </div>
-                                <p className="text-xs font-semibold text-stone-500">Page {currentPage} of {totalPages}</p>
+                                ))}
+                                {pageWindowEnd < totalPages && (
+                                  <>
+                                    {pageWindowEnd < totalPages - 1 && <span aria-hidden="true">…</span>}
+                                    <button type="button" onClick={() => setCurrentPage(totalPages)} className="page-btn">{totalPages}</button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                                  disabled={currentPage === totalPages}
+                                  className="page-btn"
+                                  aria-label="Next page"
+                                >
+                                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                                </button>
                               </div>
-                            )}
-                          </>
-                        );
-                      })()}
-                    </div>
-                  )}
-
-                  {/* Comparison Bar */}
-                  <AnimatePresence>
-                    {selectedForComparison.length > 0 && (
-                      <motion.div 
-                        initial={{ y: 100, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        exit={{ y: 100, opacity: 0 }}
-                        className="fixed bottom-8 left-1/2 -translate-x-1/2 z-40 w-full max-w-2xl px-4"
-                      >
-                        <div className="bg-stone-900 text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between gap-4 border border-stone-800">
-                          <div className="flex items-center gap-4">
-                            <div className="flex -space-x-2">
-                              {selectedForComparison.map((s, i) => (
-                                <div key={getSystemKey(s, i)} className="w-8 h-8 rounded-full bg-emerald-600 border-2 border-stone-900 flex items-center justify-center text-[10px] font-bold">
-                                  {i + 1}
-                                </div>
-                              ))}
-                            </div>
-                            <div>
-                              <p className="text-sm font-bold">{selectedForComparison.length} Systems Selected</p>
-                              <p className="text-[10px] text-stone-400 uppercase tracking-wider">Compare to Generator Baseline</p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button 
-                              onClick={() => setSelectedForComparison([])}
-                              className="px-4 py-2 text-xs font-bold text-stone-400 hover:text-white transition-colors"
-                            >
-                              Clear
-                            </button>
-                            <button 
-                              onClick={() => setShowComparison(true)}
-                              className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-lg shadow-emerald-900/20"
-                            >
-                              <Scale className="w-4 h-4" /> Compare Now
-                            </button>
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </section>
-              </motion.div>
-            )}
-          </div>
-        </div>
-      )}
-
-        {activeTab === "products" && (
-          <div className="space-y-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-2xl font-bold text-stone-900">Product Catalog</h2>
-                <p className="text-stone-500 text-sm">Pre-configured solar system combinations and standalone products.</p>
-              </div>
-              <div className="flex gap-2">
-                {isDeveloper && (
-                  <>
-                    <div className="flex items-center gap-1">
-                      <label className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider bg-stone-100 text-stone-600 border border-stone-200 hover:bg-stone-200 transition-all cursor-pointer flex items-center gap-2">
-                        <Upload className="w-3 h-3" /> Import
-                        <input type="file" accept=".json" onChange={importProducts} className="hidden" />
-                      </label>
-                      <Tooltip content={`[
-  {
-    "id": "kit-1",
-    "name": "Starter Kit",
-    "type": "combination",
-    "combination_data": { "inverter": "5kVA", "battery_wh": 5000, "panel_w": 2000 },
-    "price": 500000
-  }
-]`}>
-                        <div className="w-5 h-5 bg-stone-200 rounded-full flex items-center justify-center cursor-help hover:bg-stone-300 transition-colors">
-                          <span className="text-[10px] font-bold">!</span>
-                        </div>
-                      </Tooltip>
-                    </div>
-                    <button 
-                      onClick={exportProductsJSON}
-                      className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider bg-stone-100 text-stone-600 border border-stone-200 hover:bg-stone-200 transition-all flex items-center gap-2"
-                    >
-                      <Download className="w-3 h-3" /> Export
-                    </button>
-                    <button 
-                      onClick={openManualProductEditor}
-                      className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider bg-stone-900 text-white hover:bg-stone-800 transition-all flex items-center gap-2"
-                    >
-                      <Plus className="w-3 h-3" /> Add Product
-                    </button>
-                  </>
+                              <p className="page-count">Page {currentPage} of {totalPages}</p>
+                            </nav>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </motion.div>
                 )}
-                {PRODUCT_TYPE_FILTERS.filter((f) => f.id !== "all").map((tag) => {
-                  const count = catalogSections.find((s) => s.id === tag.id)?.items.length ?? 0;
-                  if (count === 0) return null;
-                  return (
-                    <Tooltip key={tag.id} content={tag.desc}>
-                      <button
-                        onClick={() => scrollToCatalogSection(tag.id)}
-                        className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
-                          selectedProductTag === tag.id
-                            ? 'bg-stone-900 text-white shadow-lg shadow-stone-900/20'
-                            : 'bg-white text-stone-400 border border-stone-200 hover:border-stone-400'
-                        }`}
-                      >
-                        {tag.label}
-                      </button>
-                    </Tooltip>
-                  );
-                })}
               </div>
             </div>
 
-            {/* One section per catalog category, stacked one above the other. */}
+            <AnimatePresence>
+              {selectedForComparison.length > 0 && (
+                <motion.div
+                  initial={{ y: 12, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: 12, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="compare-bar"
+                >
+                  <div className="compare-bar-inner" role="region" aria-label="Systems selected for comparison">
+                    <p>
+                      <strong>{selectedForComparison.length} {selectedForComparison.length === 1 ? "system" : "systems"} selected</strong>
+                      <span>Compare against a generator or grid power</span>
+                    </p>
+                    <div className="compare-bar-actions">
+                      <button type="button" onClick={() => setSelectedForComparison([])} className="btn btn-on-dark btn-sm">
+                        Clear
+                      </button>
+                      <button type="button" onClick={() => setShowComparison(true)} className="btn btn-primary btn-sm">
+                        <Scale className="w-4 h-4" aria-hidden="true" /> Compare now
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </>
+        )}
+
+        {activeTab === "products" && (
+          <div className="page-stack">
+            <header className="page-head">
+              <div>
+                <h1>Systems and parts, priced in naira.</h1>
+                <p>Complete kits, powerstations, panels, batteries and wiring from the shared catalog. Open any item for its full specification before you buy.</p>
+              </div>
+              {isDeveloper && (
+                <div className="page-actions">
+                  <label className="btn btn-outline btn-sm" title='JSON array of products with id, name, type, price and optional combination_data'>
+                    <Upload className="w-4 h-4" aria-hidden="true" /> Import
+                    <input type="file" accept=".json" onChange={importProducts} className="hidden" />
+                  </label>
+                  <button type="button" onClick={exportProductsJSON} className="btn btn-outline btn-sm">
+                    <Download className="w-4 h-4" aria-hidden="true" /> Export
+                  </button>
+                  <button type="button" onClick={openManualProductEditor} className="btn btn-ink btn-sm">
+                    <Plus className="w-4 h-4" aria-hidden="true" /> Add product
+                  </button>
+                </div>
+              )}
+            </header>
+
+            <nav className="jump-links" aria-label="Catalog sections">
+              {PRODUCT_TYPE_FILTERS.filter((f) => f.id !== "all").map((tag) => {
+                const count = catalogSections.find((s) => s.id === tag.id)?.items.length ?? 0;
+                if (count === 0) return null;
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => scrollToCatalogSection(tag.id)}
+                    aria-current={selectedProductTag === tag.id ? "true" : undefined}
+                    className="jump-link"
+                    title={tag.desc}
+                  >
+                    {tag.label} <span>{count}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
             {catalogSections.map((section) => (
-              <section key={section.id} id={`catalog-${section.id}`} className="scroll-mt-24">
-                <SectionHeading label={section.label} count={section.items.length} desc={section.desc} />
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              <section key={section.id} id={`catalog-${section.id}`} className="catalog-section" aria-labelledby={`catalog-title-${section.id}`}>
+                <div className="section-head">
+                  <h2 id={`catalog-title-${section.id}`}>{section.label}</h2>
+                  <span className="section-count">{section.items.length} {section.items.length === 1 ? "item" : "items"}</span>
+                  {section.desc && <p className="section-desc">{section.desc}</p>}
+                </div>
+                <div className="product-list">
                   {section.items.map((product) => (
                     <CatalogCard
                       key={product.id}
@@ -5003,26 +4987,19 @@ const liveWiringPrice = liveSizing
                       onBuy={() => startBachsCheckout(buildProductDetails(product, panels, batteries))}
                     >
                       {product.combination_data && (
-                        <div className="space-y-2.5 p-4 bg-stone-50 rounded-2xl border border-stone-100 mt-5">
+                        <div className="combo-specs">
                           {product.combination_data.inverter && (
-                            <div className="flex items-center gap-2 text-xs font-bold text-stone-600">
-                              <Cpu className="w-4 h-4 shrink-0" /> {product.combination_data.inverter}
-                            </div>
+                            <p><Cpu className="w-4 h-4" aria-hidden="true" /> {product.combination_data.inverter}</p>
                           )}
                           {product.combination_data.battery_config && (
-                            <div className="flex items-center gap-2 text-xs font-bold text-stone-600">
-                              <BatteryIcon className="w-4 h-4 shrink-0" /> {product.combination_data.battery_config}
-                            </div>
+                            <p><BatteryIcon className="w-4 h-4" aria-hidden="true" /> {product.combination_data.battery_config}</p>
                           )}
                           {product.combination_data.panel_config && (
-                            <div className="flex items-center gap-2 text-xs font-bold text-stone-600">
-                              <Sun className="w-4 h-4 shrink-0" /> {product.combination_data.panel_config}
-                            </div>
+                            <p><Sun className="w-4 h-4" aria-hidden="true" /> {product.combination_data.panel_config}</p>
                           )}
-                          <div className="grid grid-cols-2 gap-2 text-[10px] text-stone-500 pt-2 border-t border-stone-100">
-                            <div>Type: {product.combination_data.kit_type || "solar"}</div>
-                            <div>Specs: {product.combination_data.component_specs?.length || 0}</div>
-                          </div>
+                          <p className="combo-meta">
+                            {product.combination_data.kit_type || "Solar"} kit{Array.isArray(product.combination_data.component_specs) && product.combination_data.component_specs.length > 0 ? ` with ${product.combination_data.component_specs.length} listed components` : ""}
+                          </p>
                         </div>
                       )}
                     </CatalogCard>
@@ -5034,51 +5011,35 @@ const liveWiringPrice = liveSizing
         )}
 
         {activeTab === "internet" && (
-          <div className="space-y-8">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div className="max-w-4xl">
-                <h2 className="text-4xl font-black text-stone-900 mb-4 tracking-tight">Your Internet Stack. Built for Nigeria.</h2>
-                <p className="text-stone-500 text-lg leading-relaxed">
-                  The same SIM. The right hardware. Three to five times the speed — and a connection that doesn't die when NEPA does.
-                </p>
+          <div className="page-stack">
+            <header className="page-head">
+              <div>
+                <h1>Internet hardware that stays on when the grid drops.</h1>
+                <p>Routers, mesh nodes, radios and satellite kits, priced in naira. Open any item to see what it draws and which power source can run it.</p>
               </div>
               {isDeveloper && (
-                <div className="flex gap-2">
-                  <div className="flex items-center gap-1">
-                    <label className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200 cursor-pointer">
-                      <Upload className="w-4 h-4" /> Import Data
-                      <input type="file" accept=".json" onChange={importInternetData} className="hidden" />
-                    </label>
-                    <Tooltip content={`{
-  "master": [ { "id": "tv", "name": "TV", "category": "electronics", "default_watts": 100 } ],
-  "products": [ { "id": "p1", "name": "Product 1", "price": 100000 } ]
-}`}>
-                      <div className="w-5 h-5 bg-stone-200 rounded-full flex items-center justify-center cursor-help hover:bg-stone-300 transition-colors">
-                        <span className="text-[10px] font-bold">!</span>
-                      </div>
-                    </Tooltip>
-                  </div>
-                  <button
-                    onClick={exportInternetDataJSON}
-                    className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200"
-                  >
-                    <Download className="w-4 h-4" /> Export Data
+                <div className="page-actions">
+                  <label className="btn btn-outline btn-sm" title='JSON object with "master" devices and "products" arrays'>
+                    <Upload className="w-4 h-4" aria-hidden="true" /> Import data
+                    <input type="file" accept=".json" onChange={importInternetData} className="hidden" />
+                  </label>
+                  <button type="button" onClick={exportInternetDataJSON} className="btn btn-outline btn-sm">
+                    <Download className="w-4 h-4" aria-hidden="true" /> Export data
                   </button>
-                  <button
-                    onClick={openInternetKitEditor}
-                    className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-700 transition-all"
-                  >
-                    <Plus className="w-4 h-4" /> Add Internet Kit
+                  <button type="button" onClick={openInternetKitEditor} className="btn btn-ink btn-sm">
+                    <Plus className="w-4 h-4" aria-hidden="true" /> Add internet kit
                   </button>
                 </div>
               )}
-            </div>
+            </header>
 
-            {/* Internet devices grouped by class, one section above the other. */}
             {internetDeviceSections.map((section) => (
-              <section key={section.id} id={`internet-${section.id}`} className="scroll-mt-24">
-                <SectionHeading label={section.label} count={section.items.length} />
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              <section key={section.id} id={`internet-${section.id}`} className="catalog-section" aria-labelledby={`internet-title-${section.id}`}>
+                <div className="section-head">
+                  <h2 id={`internet-title-${section.id}`}>{section.label}</h2>
+                  <span className="section-count">{section.items.length} {section.items.length === 1 ? "item" : "items"}</span>
+                </div>
+                <div className="product-list">
                   {section.items.map((md) => (
                     <InternetDeviceCard
                       key={md.id}
@@ -5094,15 +5055,14 @@ const liveWiringPrice = liveSizing
               </section>
             ))}
 
-            {/* Internet kits. The single devices above already cover the hardware. */}
             {internetKits.length > 0 && (
-              <section id="internet-kits" className="scroll-mt-24">
-                <SectionHeading
-                  label="Internet Kits"
-                  count={internetKits.length}
-                  desc="Bundled hardware, ready to install."
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              <section id="internet-kits" className="catalog-section" aria-labelledby="internet-kits-title">
+                <div className="section-head">
+                  <h2 id="internet-kits-title">Internet kits</h2>
+                  <span className="section-count">{internetKits.length} {internetKits.length === 1 ? "item" : "items"}</span>
+                  <p className="section-desc">Bundled hardware, ready to install.</p>
+                </div>
+                <div className="product-list">
                   {internetKits.map((product) => (
                     <CatalogCard
                       key={product.id}
@@ -5114,17 +5074,15 @@ const liveWiringPrice = liveSizing
                       }}
                       onBuy={() => startBachsCheckout(buildProductDetails(product, panels, batteries))}
                       badge={
-                        <span className="px-3 py-1 bg-blue-50 text-blue-600 text-[10px] font-black uppercase rounded-full border border-blue-100">
+                        <span className="kit-badge">
                           {product.tags.find((t) => t.startsWith("tier-"))?.replace("tier-", "Tier ") || "Kit"}
                         </span>
                       }
                     >
-                      <div className="p-4 bg-stone-50 rounded-2xl text-[11px] text-stone-600 leading-relaxed border border-stone-100 italic mt-5">
-                        <span className="font-black text-stone-400 uppercase block mb-1 not-italic tracking-wider">
-                          SolarOne Power Note
-                        </span>
-                        "Run this on pure sine wave power from your SolarOne unit to protect sensitive radio components from voltage spikes."
-                      </div>
+                      <p className="power-note">
+                        Run this on pure sine wave power from your SolarOne unit to protect sensitive radio components from voltage spikes.
+                        <span>SolarOne power note</span>
+                      </p>
                     </CatalogCard>
                   ))}
                 </div>
@@ -5142,7 +5100,7 @@ const liveWiringPrice = liveSizing
               </div>
               <div className="flex flex-wrap gap-2 items-center">
                 <div className="flex items-center gap-1">
-                  <label className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200 cursor-pointer">
+                  <label className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-colors border border-stone-200 cursor-pointer">
                     <Upload className="w-4 h-4" /> Import JSON
                     <input type="file" accept=".json" onChange={importHardwareDatabase} className="hidden" />
                   </label>
@@ -5153,38 +5111,38 @@ const liveWiringPrice = liveSizing
   "powerstations": [{"name": "...", "watts": 1000, ...}]
 }`}>
                     <div className="w-5 h-5 bg-stone-200 rounded-full flex items-center justify-center cursor-help hover:bg-stone-300 transition-colors">
-                      <span className="text-[10px] font-bold">!</span>
+                      <span className="text-xs font-bold">!</span>
                     </div>
                   </Tooltip>
                 </div>
                 <button 
                   onClick={exportHardwareDatabaseJSON}
-                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200"
+                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-colors border border-stone-200"
                 >
                   <Download className="w-4 h-4" /> Export JSON
                 </button>
                 <button 
                   onClick={exportHardwareDatabaseToPDF}
-                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200"
+                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-colors border border-stone-200"
                 >
                   <Download className="w-4 h-4" /> Export PDF
                 </button>
-                <button onClick={() => setShowAddHardware("inverter")} className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-emerald-700 transition-all">
+                <button onClick={() => setShowAddHardware("inverter")} className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-emerald-700 transition-colors">
                   <Plus className="w-4 h-4" /> Add Inverter
                 </button>
-                <button onClick={() => setShowAddHardware("panel")} className="bg-amber-500 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-amber-600 transition-all">
+                <button onClick={() => setShowAddHardware("panel")} className="bg-amber-500 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-amber-600 transition-colors">
                   <Plus className="w-4 h-4" /> Add Panel
                 </button>
-                <button onClick={() => setShowAddHardware("battery")} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-700 transition-all">
+                <button onClick={() => setShowAddHardware("battery")} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-700 transition-colors">
                   <Plus className="w-4 h-4" /> Add Battery
                 </button>
-                <button onClick={() => setShowAddHardware("powerstation")} className="bg-stone-900 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-800 transition-all">
+                <button onClick={() => setShowAddHardware("powerstation")} className="bg-stone-900 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-800 transition-colors">
                   <Plus className="w-4 h-4" /> Add Powerstation
                 </button>
-                <button onClick={() => setShowAddHardware("chargeController")} className="bg-cyan-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-cyan-700 transition-all">
+                <button onClick={() => setShowAddHardware("chargeController")} className="bg-cyan-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-cyan-700 transition-colors">
                   <Plus className="w-4 h-4" /> Add Charge Controller
                 </button>
-                <button onClick={() => { setEditingMasterDevice(null); setMasterDeviceClass(""); setMasterDeviceCategory("internet"); setShowAddMasterDevice(true); }} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-700 transition-all">
+                <button onClick={() => { setEditingMasterDevice(null); setMasterDeviceClass(""); setMasterDeviceCategory("internet"); setShowAddMasterDevice(true); }} className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-700 transition-colors">
                   <Plus className="w-4 h-4" /> Add Internet Device
                 </button>
                 {(Object.keys(WIRING_CATEGORY_LABELS) as WiringCategory[]).map((category) => {
@@ -5219,7 +5177,7 @@ const liveWiringPrice = liveSizing
                         setWiringCategoryForAdd(category);
                         setShowAddHardware("wiring");
                       }} 
-                      className={`${bgColors[category]} ${colors[category]} px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:opacity-90 transition-all`}
+                      className={`${bgColors[category]} ${colors[category]} px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:opacity-90 transition-colors`}
                     >
                       <Plus className="w-3 h-3" />
                       {WIRING_CATEGORY_LABELS[category].label}
@@ -5250,7 +5208,7 @@ const liveWiringPrice = liveSizing
                   </div>
                   <button 
                     onClick={saveGlobalSettings}
-                    className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-sm"
+                    className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 hover:bg-emerald-700 transition-colors shadow-sm"
                   >
                     <Save className="w-4 h-4" /> Save to Server
                   </button>
@@ -5258,22 +5216,22 @@ const liveWiringPrice = liveSizing
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                   {(['inverter', 'panel', 'battery', 'powerstation', 'product'] as const).map((key) => (
                     <div key={key}>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5 capitalize">{key}</label>
+                      <label className="block text-xs font-bold text-emerald-700 mb-1.5 capitalize">{key}</label>
                       <div className="relative">
                         <input 
                           type="number" 
                           value={margins[key] === 0 ? "" : margins[key]} 
                           onChange={(e) => setMargins({ ...margins, [key]: parseFloat(e.target.value) || 0 })}
                           placeholder="0"
-                          className="w-full px-3 py-2 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-bold"
+                          className="w-full px-3 py-2 bg-white border border-emerald-200 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm font-bold"
                         />
                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-400">%</span>
                       </div>
                     </div>
                   ))}
                 </div>
-                <div className="mt-3 rounded-xl bg-white border border-emerald-100 p-3 text-[11px] text-emerald-800/80 leading-relaxed">
-                  <p className="font-bold uppercase tracking-wider text-emerald-700 mb-1">Where the product margin applies</p>
+                <div className="mt-3 rounded-xl bg-white border border-emerald-100 p-3 text-xs text-emerald-800/80 leading-relaxed">
+                  <p className="font-bold text-emerald-700 mb-1">Where the product margin applies</p>
                   <ul className="list-disc pl-4 space-y-0.5">
                     <li>The headline price of every catalog product, so a recommended kit shows the marked-up total.</li>
                     <li>The inverter, battery and panel prices inside a catalog product, so the itemized quote lines match that marked-up total.</li>
@@ -5291,7 +5249,7 @@ const liveWiringPrice = liveSizing
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-4">
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">Quote Header Title</label>
+                        <label className="block text-xs font-bold text-emerald-700 mb-1.5">Quote Header Title</label>
                         <input 
                           type="text" 
                           value={pdfSettings.quoteTitle}
@@ -5301,7 +5259,7 @@ const liveWiringPrice = liveSizing
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">Quote ID Prefix</label>
+                        <label className="block text-xs font-bold text-emerald-700 mb-1.5">Quote ID Prefix</label>
                         <input 
                           type="text" 
                           value={pdfSettings.quotePrefix}
@@ -5313,7 +5271,7 @@ const liveWiringPrice = liveSizing
                     </div>
                     <div className="space-y-4">
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">VAT Rate (%)</label>
+                        <label className="block text-xs font-bold text-emerald-700 mb-1.5">VAT Rate (%)</label>
                         <input 
                           type="number" 
                           step="0.1" 
@@ -5324,7 +5282,7 @@ const liveWiringPrice = liveSizing
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">Footer Message Line 1</label>
+                        <label className="block text-xs font-bold text-emerald-700 mb-1.5">Footer Message Line 1</label>
                         <input 
                           type="text" 
                           value={pdfSettings.footerLine1}
@@ -5333,7 +5291,7 @@ const liveWiringPrice = liveSizing
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">Footer Message Line 2</label>
+                        <label className="block text-xs font-bold text-emerald-700 mb-1.5">Footer Message Line 2</label>
                         <input 
                           type="text" 
                           value={pdfSettings.footerLine2}
@@ -5343,7 +5301,7 @@ const liveWiringPrice = liveSizing
                       </div>
                     </div>
                   </div>
-                  <p className="mt-4 text-[10px] text-emerald-600/60 italic">* Changes are saved to the server and synced across devices.</p>
+                  <p className="mt-4 text-xs text-emerald-600/60 italic">* Changes are saved to the server and synced across devices.</p>
                 </div>
               </div>
             )}
@@ -5367,7 +5325,7 @@ const liveWiringPrice = liveSizing
   }
 ]`}>
                       <div className="w-5 h-5 bg-stone-200 rounded-full flex items-center justify-center cursor-help hover:bg-stone-300 transition-colors">
-                        <span className="text-[10px] font-bold">!</span>
+                        <span className="text-xs font-bold">!</span>
                       </div>
                     </Tooltip>
                   </div>
@@ -5385,21 +5343,21 @@ const liveWiringPrice = liveSizing
                       </div>
                       <div className="flex gap-1 flex-wrap">
                         {md.tags.map(tag => (
-                          <span key={`${md.id}-${tag}`} className="px-1.5 py-0.5 bg-white text-stone-400 text-[8px] font-black uppercase rounded border border-stone-200">
+                          <span key={`${md.id}-${tag}`} className="px-1.5 py-0.5 bg-white text-stone-400 text-xs font-bold rounded border border-stone-200">
                             {tag}
                           </span>
                         ))}
                       </div>
                     </div>
                     <div className="text-xs text-stone-500">
-                      {md.default_watts}W • {md.category}
+                      {md.default_watts}W - {md.category}
                     </div>
                   </div>
                 ))}
                 {isDeveloper && (
                   <button 
                     onClick={() => { setEditingMasterDevice(null); setMasterDeviceClass(""); setMasterDeviceCategory("electronics"); setShowAddMasterDevice(true); }}
-                    className="w-[260px] shrink-0 py-2 border-2 border-dashed border-stone-200 rounded-xl text-stone-400 text-xs font-bold hover:border-stone-400 hover:text-stone-600 transition-all"
+                    className="w-[260px] shrink-0 py-2 border-2 border-dashed border-stone-200 rounded-xl text-stone-400 text-xs font-bold hover:border-stone-400 hover:text-stone-600 transition-colors"
                   >
                     + Add Master Device
                   </button>
@@ -5422,21 +5380,21 @@ const liveWiringPrice = liveSizing
                       </div>
                       <div className="flex gap-1 flex-wrap">
                         {md.tags.map(tag => (
-                          <span key={`${md.id}-${tag}`} className="px-1.5 py-0.5 bg-white text-stone-400 text-[8px] font-black uppercase rounded border border-stone-200">
+                          <span key={`${md.id}-${tag}`} className="px-1.5 py-0.5 bg-white text-stone-400 text-xs font-bold rounded border border-stone-200">
                             {tag}
                           </span>
                         ))}
                       </div>
                     </div>
                     <div className="text-xs text-stone-500">
-                      {md.default_watts}W • {md.specs?.device_class ? INTERNET_DEVICE_CLASS_LABELS[md.specs.device_class] || md.specs.device_class : md.category}
+                      {md.default_watts}W - {md.specs?.device_class ? INTERNET_DEVICE_CLASS_LABELS[md.specs.device_class] || md.specs.device_class : md.category}
                     </div>
                   </div>
                 ))}
                 {isDeveloper && (
                   <button 
                     onClick={() => { setEditingMasterDevice(null); setMasterDeviceClass(""); setMasterDeviceCategory("internet"); setShowAddMasterDevice(true); }}
-                    className="w-[260px] shrink-0 py-2 border-2 border-dashed border-stone-200 rounded-xl text-stone-400 text-xs font-bold hover:border-stone-400 hover:text-stone-600 transition-all"
+                    className="w-[260px] shrink-0 py-2 border-2 border-dashed border-stone-200 rounded-xl text-stone-400 text-xs font-bold hover:border-stone-400 hover:text-stone-600 transition-colors"
                   >
                     + Add Internet Device
                   </button>
@@ -5461,7 +5419,7 @@ const liveWiringPrice = liveSizing
                       <span>Max Amps: {inv.cc_max_amps}A</span>
                       <span>Charge: {inv.max_charge_amps}A</span>
                       <span>Parallel: {inv.max_parallel_units} Units</span>
-                      <span className="uppercase">CC: {inv.cc_type || "pwm"}</span>
+                      <span className="">CC: {inv.cc_type || "pwm"}</span>
                       <span className="col-span-2 font-bold text-emerald-600 mt-1">₦{inv.price.toLocaleString()}</span>
                     </div>
                   </HardwareCard>
@@ -5579,7 +5537,7 @@ const liveWiringPrice = liveSizing
                         onDelete={() => deleteHardware("wiring", w.id)}
                       >
                         <div className="space-y-2 text-xs text-stone-500">
-                          <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${
                             w.type === "mandatory" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"
                           }`}>
                             {w.type === "mandatory" ? "Required" : "Optional"}
@@ -5622,13 +5580,13 @@ const liveWiringPrice = liveSizing
                       storeRemove("ss_internal_logs").catch(() => {});
                     }
                   }}
-                  className="bg-red-50 text-red-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-red-100 transition-all border border-red-100"
+                  className="bg-red-50 text-red-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-red-100 transition-colors border border-red-100"
                 >
                   <Trash2 className="w-4 h-4" /> Clear All Logs
                 </button>
                 <button 
                   onClick={exportFullLogs}
-                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200"
+                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-colors border border-stone-200"
                 >
                   <Download className="w-4 h-4" /> Export Full Logs
                 </button>
@@ -5651,11 +5609,11 @@ const liveWiringPrice = liveSizing
                         </div>
                         <div>
                           <p className="text-sm font-bold">{new Date(log.timestamp).toLocaleString()}</p>
-                          <p className="text-xs text-stone-500">{log.location} • {log.devices.length} devices</p>
+                          <p className="text-xs text-stone-500">{log.location} - {log.devices.length} devices</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-4">
-                        <div className="flex gap-4 text-xs font-bold uppercase tracking-wider">
+                        <div className="flex gap-4 text-xs font-bold ">
                           <div className="text-stone-400">Checked: <span className="text-stone-900">{log.totalCombinationsChecked}</span></div>
                           <div className="text-emerald-500">Valid: <span className="text-emerald-600">{log.validSystemsCount}</span></div>
                         </div>
@@ -5692,7 +5650,7 @@ const liveWiringPrice = liveSizing
                         {log.allLogs.map((path, pi) => (
                           <div key={getLogKey("path", path[0] || "empty", pi)} className="border-l-2 border-stone-700 pl-4 space-y-1">
                             {path.map((line, li) => (
-                              <p key={getLogKey("line", line, li)} className="text-[10px] font-mono text-stone-400">{line}</p>
+                              <p key={getLogKey("line", line, li)} className="text-xs font-mono text-stone-400">{line}</p>
                             ))}
                           </div>
                         ))}
@@ -5705,240 +5663,259 @@ const liveWiringPrice = liveSizing
           </div>
         )}
         {activeTab === "profiles" && (
-          <div className="space-y-8">
-            <div className="flex items-center justify-between">
+          <div className="page-stack">
+            <header className="page-head">
               <div>
-                <h2 className="text-2xl font-bold">Saved Profiles</h2>
-                <p className="text-stone-500">Quickly reuse your settings and load profiles.</p>
+                <h1>Saved on this device</h1>
+                <p>Profiles and results stay in this browser. Export them to move to another device or hand them to an installer.</p>
               </div>
-              <div className="flex gap-2 items-center">
-                <div className="flex items-center gap-1">
-                  <label className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200 cursor-pointer">
-                    <Upload className="w-4 h-4" /> Import Profiles
-                    <input type="file" accept=".json" onChange={importProfiles} className="hidden" />
-                  </label>
-                  <Tooltip content={`[
-  {
-    "name": "My Home",
-    "region": "SW",
-    "devices": [{"name": "TV", "watts": 100, ...}]
-  }
-]`}>
-                    <div className="w-5 h-5 bg-stone-200 rounded-full flex items-center justify-center cursor-help hover:bg-stone-300 transition-colors">
-                      <span className="text-[10px] font-bold">!</span>
-                    </div>
-                  </Tooltip>
-                </div>
-                <button 
-                  onClick={exportProfilesJSON}
-                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200"
-                >
-                  <Download className="w-4 h-4" /> Export JSON
+              <div className="page-actions">
+                <label className="btn btn-outline btn-sm" title='JSON array of saved profiles'>
+                  <Upload className="w-4 h-4" aria-hidden="true" /> Import profiles
+                  <input type="file" accept=".json" onChange={importProfiles} className="hidden" />
+                </label>
+                <button type="button" onClick={exportProfilesJSON} className="btn btn-outline btn-sm">
+                  <Download className="w-4 h-4" aria-hidden="true" /> Export JSON
                 </button>
-                <button 
-                  onClick={() => {
-                    const doc = new jsPDF();
-                    doc.setFontSize(20);
-                    doc.text("Saved Profiles Inventory", 20, 20);
-                    
-                    profiles.forEach((p, i) => {
-                      if (i > 0) doc.addPage();
-                      doc.setFontSize(16);
-                      doc.text(`Profile: ${p.name}`, 20, 40);
-                      doc.setFontSize(10);
-                      doc.text(`Region: ${REGIONS.find(r => r.value === p.region)?.label}`, 20, 50);
-                      doc.text(`Battery Preference: ${p.batteryPreference}`, 20, 55);
-                      
-                      autoTable(doc, {
-                        startY: 65,
-                        head: [["Device", "Watts", "Qty", "Hours", "Daily Wh"]],
-                        body: p.devices.map(d => {
-                          const hours = d.ranges.reduce((acc, r) => acc + (r.end >= r.start ? r.end - r.start : 24 - r.start + r.end), 0);
-                          return [d.name, d.watts, d.qty, hours, d.watts * d.qty * hours];
-                        }),
-                        theme: "striped"
-                      });
-                    });
-                    doc.save("SolarSizer_Profiles.pdf");
-                  }}
-                  className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-stone-200 transition-all border border-stone-200"
-                >
-                  <Download className="w-4 h-4" /> Export PDF
+                <button type="button" onClick={exportProfilesToPDF} className="btn btn-outline btn-sm">
+                  <Download className="w-4 h-4" aria-hidden="true" /> Export PDF
                 </button>
-                <button 
-                  onClick={() => setShowSaveProfile(true)}
-                  className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-emerald-700 transition-all"
-                >
-                  <Save className="w-4 h-4" /> Save Current
+                <button type="button" onClick={() => setShowSaveProfile(true)} className="btn btn-ink btn-sm">
+                  <Save className="w-4 h-4" aria-hidden="true" /> Save current
                 </button>
               </div>
-            </div>
+            </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {profiles.length === 0 ? (
-                <div className="col-span-full text-center py-20 bg-white rounded-3xl border border-dashed border-stone-200">
-                  <UserCircle className="w-12 h-12 text-stone-300 mx-auto mb-4" />
-                  <p className="text-stone-400">No profiles saved yet.</p>
-                </div>
-              ) : (
-                profiles.map((p) => (
-                  <div key={p.id} className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm hover:border-emerald-500 transition-all group">
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-emerald-50 rounded-lg">
-                          <UserCircle className="w-5 h-5 text-emerald-600" />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-lg">{p.name}</h3>
-                          <p className="text-xs text-stone-400">{new Date(p.timestamp).toLocaleDateString()}</p>
-                        </div>
+            <nav className="segmented saved-tabs" aria-label="Saved sections">
+              <button type="button" aria-pressed={true} onClick={() => setActiveTab("profiles")}>
+                <FolderOpen className="w-4 h-4" aria-hidden="true" /> Profiles ({profiles.length})
+              </button>
+              <button type="button" aria-pressed={false} onClick={() => setActiveTab("results")}>
+                <LayoutGrid className="w-4 h-4" aria-hidden="true" /> Saved results ({savedResults.length})
+              </button>
+            </nav>
+
+            {profiles.length === 0 ? (
+              <section className="empty-panel">
+                <h2>No profiles yet.</h2>
+                <p>Save your settings and appliance list from the calculator, then load them again for a new quote.</p>
+                <button type="button" onClick={() => setActiveTab("calculator")} className="btn btn-primary">
+                  <Calculator className="w-4 h-4" aria-hidden="true" /> Start sizing
+                </button>
+              </section>
+            ) : (
+              <div className="saved-grid">
+                {profiles.map((p) => (
+                  <article key={p.id} className="saved-card">
+                    <div className="saved-card-head">
+                      <div>
+                        <h3>{p.name}</h3>
+                        <p className="saved-date">{new Date(p.timestamp).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}</p>
                       </div>
-                      <button 
-                        onClick={() => deleteProfile(p.id)}
-                        className="p-2 text-stone-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
-                      >
-                        <Trash2 className="w-4 h-4" />
+                      <button type="button" onClick={() => deleteProfile(p.id)} className="icon-plain danger" aria-label={`Delete profile ${p.name}`} title="Delete profile">
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
-
-                    <div className="space-y-3 mb-6">
-                      <div className="flex items-center gap-2 text-xs text-stone-600">
-                        <MapPin className="w-3.5 h-3.5" />
-                        <span>{REGIONS.find(r => r.value === p.region)?.label}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-stone-600">
-                        <BatteryIcon className="w-3.5 h-3.5" />
-                        <span className="capitalize">{p.batteryPreference.replace("-", " ")} Preference</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-stone-600">
-                        <Zap className="w-3.5 h-3.5" />
-                        <span>{p.devices.length} Devices in Load Profile</span>
-                      </div>
+                    <ul className="saved-meta">
+                      <li><span>Location</span>{REGIONS.find((r) => r.value === p.region)?.label}</li>
+                      <li><span>Battery type</span>{p.batteryPreference === "lead-acid" ? "Lead acid" : p.batteryPreference === "any" ? "Any type" : "Lithium"}</li>
+                      <li><span>Load</span>{p.devices.length} {p.devices.length === 1 ? "appliance" : "appliances"}</li>
+                    </ul>
+                    <div className="saved-card-actions">
+                      <button type="button" onClick={() => loadProfile(p)} className="btn btn-ink grow">
+                        <FolderOpen className="w-4 h-4" aria-hidden="true" /> Load profile
+                      </button>
                     </div>
-
-                    <button 
-                      onClick={() => loadProfile(p)}
-                      className="w-full py-2.5 bg-stone-900 text-white rounded-xl text-sm font-bold hover:bg-stone-800 transition-all flex items-center justify-center gap-2"
-                    >
-                      <FolderOpen className="w-4 h-4" /> Load Profile
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         )}
-        {activeTab === "results" && (
-          <div className="space-y-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-2xl font-bold">Saved Results</h2>
-                <p className="text-stone-500">Access your previously saved system configurations.</p>
-              </div>
-              {selectedSavedAnalysis && (
-                <button 
-                  onClick={() => setSelectedSavedAnalysis(null)}
-                  className="flex items-center gap-2 text-stone-500 hover:text-stone-900 font-medium transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4" /> Back to List
-                </button>
-              )}
-            </div>
 
-            {!selectedSavedAnalysis ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {savedResults.length === 0 ? (
-                  <div className="col-span-full text-center py-20 bg-white rounded-3xl border border-dashed border-stone-200">
-                    <Save className="w-12 h-12 text-stone-300 mx-auto mb-4" />
-                    <p className="text-stone-400">No saved results yet.</p>
-                  </div>
-                ) : (
-                  savedResults.map((r) => {
-                    const isAnalysis = !!r.systems && !r.is_comparison;
-                    const isComparison = !!r.is_comparison;
+        {activeTab === "results" && (
+          selectedSavedAnalysis ? (
+            <div className="page-stack">
+              <div className="saved-detail-head">
+                <div>
+                  <h1>{selectedSavedAnalysis.profile_name}</h1>
+                  <p>Saved analysis from {new Date(selectedSavedAnalysis.created_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}. {selectedSavedAnalysis.systems?.length || 0} system options.</p>
+                </div>
+                <div className="page-actions">
+                  <button type="button" onClick={() => setSelectedSavedAnalysis(null)} className="btn btn-outline btn-sm">
+                    <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to saved results
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportResultsToPDF({ analysis: selectedSavedAnalysis.analysis!, systems: selectedSavedAnalysis.systems! }, selectedSavedAnalysis.devices)}
+                    className="btn btn-ink btn-sm"
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" /> Export PDF report
+                  </button>
+                </div>
+              </div>
+
+              <section className="load-band cols-4" aria-label="Saved load summary">
+                <div className="load-metric">
+                  <span className="load-k">Max hourly average</span>
+                  <span className="load-v">{selectedSavedAnalysis.analysis ? Math.round(Math.max(...Object.values(selectedSavedAnalysis.analysis.hourly_consumption))).toLocaleString("en-NG") : 0}<small>W</small></span>
+                </div>
+                <div className="load-metric">
+                  <span className="load-k">Daily energy</span>
+                  <span className="load-v">{Math.round(selectedSavedAnalysis.analysis?.total_daily_wh || 0).toLocaleString("en-NG")}<small>Wh</small></span>
+                </div>
+                <div className="load-metric">
+                  <span className="load-k">Surge load</span>
+                  <span className="load-v">{Math.round(selectedSavedAnalysis.analysis?.max_surge || 0).toLocaleString("en-NG")}<small>W</small></span>
+                </div>
+                <div className="load-metric">
+                  <span className="load-k">Options saved</span>
+                  <span className="load-v">{selectedSavedAnalysis.systems?.length || 0}</span>
+                </div>
+              </section>
+
+              {selectedSavedAnalysis.systems && selectedSavedAnalysis.systems.length > 0 ? (
+                <div className="sys-list">
+                  {selectedSavedAnalysis.systems.map((sys, idx) => {
+                    const statusLabel = sys.status === "Optimal" ? "Fully covered" : sys.status === "Conditional" ? "Within tolerance" : "Undersized";
+                    const statusClass = sys.status === "Optimal" ? "status-good" : sys.status === "Conditional" ? "status-mid" : "status-risk";
+                    const adviceClass = sys.status === "Optimal" ? "advice-good" : sys.status === "Conditional" ? "advice-mid" : "advice-risk";
                     return (
-                      <div key={r.id} className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm hover:border-emerald-500 transition-all group">
-                        <div className="flex items-center justify-between mb-4">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2 bg-emerald-50 rounded-lg">
-                              {isComparison ? <Scale className="w-5 h-5 text-emerald-600" /> : isAnalysis ? <LayoutGrid className="w-5 h-5 text-emerald-600" /> : <Zap className="w-5 h-5 text-emerald-600" />}
-                            </div>
+                      <motion.article
+                        key={getSystemKey(sys, idx)}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.25, delay: Math.min(idx, 4) * 0.03 }}
+                        className="sys-card"
+                      >
+                        <div className="sys-main">
+                          <div className="sys-top">
                             <div>
-                              <h3 className="font-bold text-lg">{r.profile_name}</h3>
-                              <p className="text-xs text-stone-400">{new Date(r.created_at).toLocaleDateString()}</p>
+                              <p className={`sys-status ${statusClass}`}>
+                                {sys.status === "Optimal" ? <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> : <AlertCircle className="w-4 h-4" aria-hidden="true" />}
+                                {statusLabel}
+                              </p>
+                              <h3>{sys.inverter}</h3>
                             </div>
                           </div>
-                          <button 
-                            onClick={() => deleteResult(r.id)}
-                            className="p-2 text-stone-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
+                          <div className="sys-specs">
+                            <div>
+                              <span className="spec-label"><BatteryIcon className="w-4 h-4" aria-hidden="true" /> Battery bank</span>
+                              <p className="spec-value">{sys.battery_config}</p>
+                            </div>
+                            <div>
+                              <span className="spec-label"><Sun className="w-4 h-4" aria-hidden="true" /> Solar array</span>
+                              <p className="spec-value">{sys.panel_config}</p>
+                              <span className="spec-sub">{Math.round(sys.array_size_w || 0).toLocaleString("en-NG")} W array, {Math.round(sys.daily_yield).toLocaleString("en-NG")} Wh a day</span>
+                            </div>
+                          </div>
+                          <p className={`sys-advice ${adviceClass}`}>{sys.advice}</p>
+                        </div>
+                        <div className="sys-buy">
+                          <div>
+                            <p className="cost-label">Estimated cost</p>
+                            <p className="cost"><span className="naira">NGN</span> {Math.round(sys.total_price).toLocaleString("en-NG")}</p>
+                          </div>
+                          <button type="button" onClick={() => { setDetailSource("results"); setSelectedSystemDetails(sys); }} className="btn btn-ink btn-block">
+                            View details <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                          <div className="sys-actions">
+                            <button type="button" onClick={() => setSelectedSystemLog(sys.log)} className="btn btn-outline grow">
+                              <ListIcon className="w-4 h-4" aria-hidden="true" /> View log
+                            </button>
+                            <button type="button" onClick={() => saveResult(sys)} className="btn btn-outline btn-icon" aria-label={`Save ${sys.inverter} configuration`} title="Save this configuration">
+                              <Save className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="empty-line">This saved analysis has no system options.</p>
+              )}
+            </div>
+          ) : (
+            <div className="page-stack">
+              <header className="page-head">
+                <div>
+                  <h1>Saved on this device</h1>
+                  <p>Profiles and results stay in this browser. Export them to move to another device or hand them to an installer.</p>
+                </div>
+              </header>
+
+              <nav className="segmented saved-tabs" aria-label="Saved sections">
+                <button type="button" aria-pressed={false} onClick={() => setActiveTab("profiles")}>
+                  <FolderOpen className="w-4 h-4" aria-hidden="true" /> Profiles ({profiles.length})
+                </button>
+                <button type="button" aria-pressed={true} onClick={() => setActiveTab("results")}>
+                  <LayoutGrid className="w-4 h-4" aria-hidden="true" /> Saved results ({savedResults.length})
+                </button>
+              </nav>
+
+              {savedResults.length === 0 ? (
+                <section className="empty-panel">
+                  <h2>No saved results yet.</h2>
+                  <p>Run a load on the calculator, then save a system, an analysis or a comparison. It will wait here for your next quote.</p>
+                  <button type="button" onClick={() => setActiveTab("calculator")} className="btn btn-primary">
+                    <Calculator className="w-4 h-4" aria-hidden="true" /> Start sizing
+                  </button>
+                </section>
+              ) : (
+                <div className="saved-grid">
+                  {savedResults.map((r) => {
+                    const isAnalysis = !!r.systems && !r.is_comparison;
+                    const isComparison = !!r.is_comparison;
+                    const savedDate = new Date(r.created_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
+                    return (
+                      <article key={r.id} className="saved-card">
+                        <div className="saved-card-head">
+                          <div>
+                            <h3>{r.profile_name}</h3>
+                            <p className="saved-date">{savedDate}</p>
+                          </div>
+                          <button type="button" onClick={() => deleteResult(r.id)} className="icon-plain danger" aria-label={`Delete saved result ${r.profile_name}`} title="Delete saved result">
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
 
                         {isComparison ? (
-                          <div className="space-y-3 mb-6">
-                            <div className="flex items-center gap-2 text-xs text-stone-600 font-medium">
-                              <Scale className="w-3.5 h-3.5" />
-                              <span>Comparison of {r.systems?.length || 0} Systems</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-stone-600">
-                              <Zap className="w-3.5 h-3.5" />
-                              <span>{r.analysis?.max_surge.toFixed(0)}W Peak Surge</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-stone-600">
-                              <Info className="w-3.5 h-3.5" />
-                              <span>{r.has_generator ? "Owned Generator" : "New Generator"}</span>
-                            </div>
-                          </div>
+                          <ul className="saved-meta">
+                            <li><span>Type</span>Comparison of {r.systems?.length || 0} systems</li>
+                            <li><span>Peak surge</span>{Math.round(r.analysis?.max_surge || 0).toLocaleString("en-NG")} W</li>
+                            <li><span>Generator</span>{r.has_generator ? "Owned generator" : "New generator"}</li>
+                          </ul>
                         ) : isAnalysis ? (
-                          <div className="space-y-3 mb-6">
-                            <div className="flex items-center gap-2 text-xs text-stone-600 font-medium">
-                              <Layers className="w-3.5 h-3.5" />
-                              <span>{r.systems?.length || 0} System Options</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-stone-600">
-                              <Zap className="w-3.5 h-3.5" />
-                              <span>{Math.max(...Object.values(r.analysis?.hourly_consumption || {})).toFixed(0)}W Max Hourly Average</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-stone-600">
-                              <BatteryIcon className="w-3.5 h-3.5" />
-                              <span>{r.analysis?.total_daily_wh.toFixed(0)}Wh Daily Energy</span>
-                            </div>
-                          </div>
+                          <ul className="saved-meta">
+                            <li><span>Type</span>Load analysis</li>
+                            <li><span>Options saved</span>{r.systems?.length || 0} systems</li>
+                            <li><span>Max hourly average</span>{Math.round(Math.max(...Object.values(r.analysis?.hourly_consumption || { 0: 0 }))).toLocaleString("en-NG")} W</li>
+                            <li><span>Daily energy</span>{Math.round(r.analysis?.total_daily_wh || 0).toLocaleString("en-NG")} Wh</li>
+                          </ul>
                         ) : (
-                          <div className="space-y-3 mb-6">
-                            <div className="flex items-center gap-2 text-xs text-stone-600">
-                              <Cpu className="w-3.5 h-3.5" />
-                              <span>{r.system_data?.inverter}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-stone-600">
-                              <BatteryIcon className="w-3.5 h-3.5" />
-                              <span>{r.system_data?.battery_config}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-stone-600">
-                              <Sun className="w-3.5 h-3.5" />
-                              <span>{r.system_data?.panel_config}</span>
-                            </div>
-                            <div className="pt-2 border-t border-stone-100 flex justify-between items-center">
-                              <span className="text-xs font-bold text-stone-400">Total Price</span>
-                              <span className="text-sm font-black text-stone-900">₦{r.system_data?.total_price.toLocaleString()}</span>
-                            </div>
-                          </div>
+                          <ul className="saved-meta">
+                            <li><span>Inverter</span>{r.system_data?.inverter}</li>
+                            <li><span>Battery bank</span>{r.system_data?.battery_config}</li>
+                            <li><span>Solar array</span>{r.system_data?.panel_config}</li>
+                            <li><span>Total price</span>₦{Math.round(r.system_data?.total_price || 0).toLocaleString("en-NG")}</li>
+                          </ul>
                         )}
 
-                        <div className="flex gap-2">
-                          <button 
+                        <div className="saved-card-actions">
+                          <button
+                            type="button"
                             onClick={() => {
                               if (isComparison) setSelectedSavedComparison(r);
                               else if (isAnalysis) setSelectedSavedAnalysis(r);
                               else { setDetailSource("results"); setSelectedSystemDetails(r.system_data!); }
                             }}
-                            className="flex-[2] py-2.5 bg-stone-900 text-white rounded-xl text-sm font-bold hover:bg-stone-800 transition-all flex items-center justify-center gap-2"
+                            className="btn btn-ink grow"
                           >
-                            {isComparison ? "Open Comparison" : isAnalysis ? "Open Analysis" : "View Details"}
+                            {isComparison ? "Open comparison" : isAnalysis ? "Open analysis" : "View details"}
                           </button>
-                          <button 
+                          <button
+                            type="button"
                             onClick={() => {
                               if (isComparison) {
                                 exportComparisonToPDF(r.profile_name, r.systems!, r.has_generator, 6, null, r.has_grid || false, r.grid_per_kwh || 12, r.grid_kwh_override ?? null, r.analysis);
@@ -5948,194 +5925,94 @@ const liveWiringPrice = liveSizing
                                 generateQuote(r.system_data!);
                               }
                             }}
-                            className="flex-1 py-2.5 bg-stone-100 text-stone-600 rounded-xl text-sm font-bold hover:bg-stone-200 transition-all flex items-center justify-center"
+                            className="btn btn-outline btn-icon"
+                            aria-label={`Download ${r.profile_name} as PDF`}
                             title="Download PDF"
                           >
-                            <Download className="w-4 h-4" />
+                            <Download className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
-                      </div>
+                      </article>
                     );
-                  })
-                )}
-              </div>
-            ) : (
-              <div className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-bold text-emerald-900 mb-2">Analysis Summary: {selectedSavedAnalysis.profile_name}</h3>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 mb-1">Max Hourly Average</p>
-                          <p className="text-lg font-black text-emerald-900">{selectedSavedAnalysis.analysis ? Math.max(...Object.values(selectedSavedAnalysis.analysis.hourly_consumption)).toFixed(0) : 0}W</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 mb-1">Daily Energy</p>
-                          <p className="text-lg font-black text-emerald-900">{selectedSavedAnalysis.analysis?.total_daily_wh.toFixed(0) || 0}Wh</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 mb-1">Surge Load</p>
-                          <p className="text-lg font-black text-emerald-900">{selectedSavedAnalysis.analysis?.max_surge.toFixed(0) || 0}W</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 mb-1">Options</p>
-                          <p className="text-lg font-black text-emerald-900">{selectedSavedAnalysis.systems?.length || 0}</p>
-                        </div>
-                      </div>
-                    </div>
-                    <button 
-                      onClick={() => exportResultsToPDF({ analysis: selectedSavedAnalysis.analysis!, systems: selectedSavedAnalysis.systems! }, selectedSavedAnalysis.devices)}
-                      className="bg-emerald-600 text-white px-6 py-3 rounded-2xl font-bold hover:bg-emerald-700 transition-all flex items-center gap-2 shadow-lg shadow-emerald-600/20"
-                    >
-                      <Download className="w-5 h-5" /> Export PDF Report
-                    </button>
-                  </div>
-
-                <div className="space-y-4">
-                  {selectedSavedAnalysis.systems?.map((sys, idx) => (
-                    <motion.div
-                      key={getSystemKey(sys, idx)}
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: idx * 0.05 }}
-                      className="bg-white p-6 rounded-2xl shadow-sm border border-stone-200 hover:border-emerald-500 transition-all group relative overflow-hidden"
-                    >
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                        <div className="space-y-4 flex-1">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2 bg-stone-100 rounded-lg">
-                              <Zap className="w-5 h-5 text-stone-600" />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <h3 className="font-bold text-lg">{sys.inverter}</h3>
-                                {sys.status === "Optimal" ? (
-                                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase rounded-full flex items-center gap-1">
-                                    <CheckCircle2 className="w-3 h-3" /> Perfect Match
-                                  </span>
-                                ) : sys.status === "High Risk" ? (
-                                  <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold uppercase rounded-full flex items-center gap-1">
-                                    <AlertCircle className="w-3 h-3" /> Undersized
-                                  </span>
-                                ) : (
-                                  <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-bold uppercase rounded-full flex items-center gap-1">
-                                    <AlertCircle className="w-3 h-3" /> Budget Option
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-stone-500 uppercase tracking-wider font-semibold">Hybrid System Core</p>
-                            </div>
-                          </div>
-                          
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="flex items-start gap-2">
-                              <BatteryIcon className="w-4 h-4 text-emerald-600 mt-0.5" />
-                              <div>
-                                <p className="text-sm font-semibold">{sys.battery_config}</p>
-                                <p className="text-xs text-stone-500">Storage Configuration</p>
-                              </div>
-                            </div>
-                            <div className="flex items-start gap-2">
-                              <Sun className="w-4 h-4 text-amber-500 mt-0.5" />
-                              <div>
-                                <p className="text-sm font-semibold">{sys.panel_config}</p>
-                                <p className="text-xs text-stone-500">{Math.round(sys.array_size_w || 0)}W Array • {sys.daily_yield.toFixed(0)}Wh/day</p>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className={`p-3 rounded-xl text-xs flex gap-2 items-start ${
-                            sys.status === 'Optimal' ? 'bg-emerald-50 text-emerald-800 border border-emerald-100' : 
-                            sys.status === 'High Risk' ? 'bg-red-50 text-red-800 border border-red-100' :
-                            'bg-amber-50 text-amber-800 border border-amber-100'
-                          }`}>
-                            {sys.status === 'Optimal' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <Info className="w-4 h-4 shrink-0" />}
-                            <p>{sys.advice}</p>
-                          </div>
-                        </div>
-
-                        <div className="md:text-right pt-4 md:pt-0 border-t md:border-t-0 border-stone-100">
-                          <p className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-1">Estimated Cost</p>
-                          <p className="text-3xl font-black text-stone-900">
-                            <span className="text-sm font-bold mr-1">NGN</span>
-                            {sys.total_price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </p>
-                          <div className="mt-4 flex flex-col gap-2">
-                            <button 
-                              onClick={() => setSelectedSystemLog(sys.log)}
-                              className="w-full md:w-auto px-6 py-2.5 bg-stone-100 text-stone-900 rounded-xl font-semibold hover:bg-stone-200 transition-all flex items-center justify-center gap-2"
-                            >
-                              <ListIcon className="w-4 h-4" /> View Log
-                            </button>
-                            <div className="flex gap-2">
-                              <button 
-                                onClick={() => { setDetailSource("results"); setSelectedSystemDetails(sys); }}
-                                className="flex-1 px-6 py-2.5 bg-stone-900 text-white rounded-xl font-semibold hover:bg-stone-800 transition-all flex items-center justify-center gap-2"
-                              >
-                                View Details <ChevronRight className="w-4 h-4" />
-                              </button>
-                                <button 
-                                  onClick={() => saveResult(sys)}
-                                  className="p-2.5 bg-emerald-50 text-emerald-700 rounded-xl font-semibold hover:bg-emerald-100 transition-all flex items-center justify-center gap-2"
-                                  title="Save this configuration"
-                                >
-                                  <Save className="w-5 h-5" />
-                                </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
-                  ))}
+                  })}
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )
         )}
       </main>
+
+      {!isCompact && (
+        <nav className="mobile-nav" aria-label="Primary mobile navigation">
+          <button type="button" aria-current={activeTab === "calculator" ? "page" : undefined} onClick={() => setActiveTab("calculator")}>
+            <Calculator className="w-5 h-5" aria-hidden="true" /> Calculator
+          </button>
+          <button type="button" aria-current={activeTab === "products" ? "page" : undefined} onClick={() => setActiveTab("products")}>
+            <Layers className="w-5 h-5" aria-hidden="true" /> Catalog
+          </button>
+          <button type="button" aria-current={activeTab === "internet" ? "page" : undefined} onClick={() => setActiveTab("internet")}>
+            <Wifi className="w-5 h-5" aria-hidden="true" /> Internet
+          </button>
+          <button
+            type="button"
+            aria-current={activeTab === "profiles" || activeTab === "results" ? "page" : undefined}
+            onClick={() => setActiveTab(activeTab === "results" ? "results" : "profiles")}
+          >
+            <FolderOpen className="w-5 h-5" aria-hidden="true" /> Saved
+          </button>
+          {isDeveloper && (
+            <>
+              <button type="button" aria-current={activeTab === "database" ? "page" : undefined} onClick={() => setActiveTab("database")}>
+                <Database className="w-5 h-5" aria-hidden="true" /> Hardware
+              </button>
+              <button type="button" aria-current={activeTab === "logs" ? "page" : undefined} onClick={() => setActiveTab("logs")}>
+                <Terminal className="w-5 h-5" aria-hidden="true" /> Logs
+              </button>
+            </>
+          )}
+        </nav>
+      )}
 
       {/* Save Profile Modal */}
       <AnimatePresence>
         {showSaveProfile && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 overflow-y-auto">
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="save-profile-title"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden"
             >
               <div className="p-6 border-b border-stone-100 flex items-center justify-between">
-                <h2 className="font-bold text-xl">Save Load Profile</h2>
-                <button onClick={() => setShowSaveProfile(false)} className="p-2 hover:bg-stone-100 rounded-full"><X className="w-5 h-5" /></button>
+                <h2 id="save-profile-title" className="font-bold text-xl">Save load profile</h2>
+                <button type="button" onClick={() => setShowSaveProfile(false)} aria-label="Close save profile dialog" className="p-2 hover:bg-stone-100 rounded-full"><X className="w-5 h-5" aria-hidden="true" /></button>
               </div>
               <div className="p-6 space-y-4">
                 <p className="text-sm text-stone-500">
-                  Save your current region, battery preferences, and device list as a reusable profile.
+                  Save your current location, battery type, shortfall limit and appliance list as a reusable profile.
                 </p>
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Profile Name</label>
-                  <input 
-                    type="text" 
-                    placeholder="e.g. My Home Setup"
+                  <label htmlFor="profile-name" className="field-label">Profile name</label>
+                  <input
+                    id="profile-name"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="My home setup"
                     value={profileName}
                     onChange={e => setProfileName(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                    className="field-input"
                     autoFocus
                   />
                 </div>
                 <div className="pt-4 flex gap-3">
-                  <button 
-                    onClick={() => setShowSaveProfile(false)}
-                    className="flex-1 py-3 bg-stone-100 text-stone-900 rounded-xl font-bold hover:bg-stone-200 transition-all"
-                  >
+                  <button type="button" onClick={() => setShowSaveProfile(false)} className="btn btn-outline flex-1">
                     Cancel
                   </button>
-                  <button 
-                    onClick={saveProfile}
-                    disabled={!profileName.trim()}
-                    className="flex-1 py-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Save Profile
+                  <button type="button" onClick={saveProfile} disabled={!profileName.trim()} className="btn btn-primary flex-1">
+                    Save profile
                   </button>
                 </div>
               </div>
@@ -6145,46 +6022,23 @@ const liveWiringPrice = liveSizing
       </AnimatePresence>
 
       {/* Footer */}
-      <footer className="bg-white border-t border-stone-200 mt-12 py-12">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="col-span-1 md:col-span-2">
-              <div className="flex items-center gap-2 mb-4">
-                <div className="w-6 h-6 bg-emerald-600 rounded flex items-center justify-center">
-                  <Sun className="text-white w-4 h-4" />
-                </div>
-                <h2 className="font-bold tracking-tight">SolarSizer Pro</h2>
-              </div>
-              <p className="text-stone-500 text-sm max-w-sm">
-                Advanced solar sizing algorithms based on real-world meteorological data and hardware specifications. 
-                Always consult with a certified engineer before installation.
-              </p>
+      <footer className="site-footer">
+        <div className="wrap footer-inner">
+          <div className="footer-brand">
+            <div className="brand" aria-label="SolarSizer Pro">
+              <span className="brand-mark" aria-hidden="true"><Sun className="w-5 h-5" /></span>
+              <span className="brand-word">SolarSizer<span className="brand-pro">Pro</span></span>
             </div>
-            <div>
-              <h4 className="font-bold text-sm uppercase tracking-wider mb-4">Resources</h4>
-              <ul className="space-y-2 text-sm text-stone-500">
-                <li><a href="#" className="hover:text-emerald-600">Installation Guide</a></li>
-                <li><a href="#" className="hover:text-emerald-600">Battery Safety</a></li>
-                <li><a href="#" className="hover:text-emerald-600">Panel Efficiency</a></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-bold text-sm uppercase tracking-wider mb-4">Support</h4>
-              <ul className="space-y-2 text-sm text-stone-500">
-                <li><a href="#" className="hover:text-emerald-600">Contact Experts</a></li>
-                <li><a href="#" className="hover:text-emerald-600">Hardware Partners</a></li>
-                <li><a href="#" className="hover:text-emerald-600">API Documentation</a></li>
-              </ul>
-            </div>
+            <p>Sizing is an estimate. Confirm the final inverter, battery, panel and wiring spec with a qualified installer before you pay.</p>
           </div>
-          <div className="border-t border-stone-100 mt-12 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-stone-400">
-            <p>© 2026 SolarSizer Pro. All rights reserved.</p>
-            <div className="flex gap-6">
-              <a href="#" className="hover:text-stone-600">Privacy Policy</a>
-              <a href="#" className="hover:text-stone-600">Terms of Service</a>
-              <a href="#" className="hover:text-stone-600">Cookie Settings</a>
-            </div>
-          </div>
+          <nav className="footer-links" aria-label="Footer">
+            <button type="button" onClick={() => setActiveTab("calculator")}>Size a system</button>
+            <button type="button" onClick={() => setActiveTab("products")}>Catalog</button>
+            <button type="button" onClick={() => setActiveTab("internet")}>Internet hardware</button>
+            <button type="button" onClick={() => setActiveTab("profiles")}>Profiles</button>
+            <button type="button" onClick={() => setActiveTab("results")}>Saved results</button>
+          </nav>
+          <p className="footer-copy">© 2026 SolarSizer Pro. Prices use the shared catalog and can change with supplier costs.</p>
         </div>
       </footer>
 
@@ -6195,7 +6049,7 @@ const liveWiringPrice = liveSizing
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm p-4 flex items-center justify-center"
+            className="fixed inset-0 z-50 bg-black/50 p-4 flex items-center justify-center"
             onClick={() => {
               setSelectedSystemDetails(null);
               setDetailSource("results");
@@ -6207,15 +6061,19 @@ const liveWiringPrice = liveSizing
               initial={{ scale: 0.96, y: 16 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.96, y: 16 }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="System configuration details"
               className="bg-white w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="p-6 border-b border-stone-100 flex items-center justify-between bg-emerald-600 text-white">
                 <div className="flex items-center gap-3">
                   <ShieldCheck className="w-6 h-6" />
-                  <h2 className="font-bold text-xl">System Configuration Details</h2>
+                  <h2 className="font-bold text-xl">System configuration details</h2>
                 </div>
                 <button
+                  aria-label="Close details"
                   onClick={() => {
                     setSelectedSystemDetails(null);
                     setDetailSource("results");
@@ -6240,7 +6098,7 @@ const liveWiringPrice = liveSizing
                   )}
                   <div className="flex-1 min-w-0">
                     <h4
-                      className={`font-bold text-sm uppercase tracking-wider ${
+                      className={`font-bold text-sm ${
                         selectedSystemDetails.status === "Optimal"
                           ? "text-emerald-700"
                           : selectedSystemDetails.status === "High Risk"
@@ -6258,7 +6116,7 @@ const liveWiringPrice = liveSizing
                     {selectedSystemDetails.status !== "Optimal" && !showInteractiveBridge && (
                       <button
                         onClick={() => setShowInteractiveBridge(true)}
-                        className="mt-3 px-4 py-1.5 bg-amber-600 text-white text-xs font-bold rounded-lg hover:bg-amber-700 transition-all flex items-center gap-2"
+                        className="mt-3 px-4 py-1.5 bg-amber-600 text-white text-xs font-bold rounded-lg hover:bg-amber-700 transition-colors flex items-center gap-2"
                       >
                         <Activity className="w-3 h-3" /> Bridge the Gap Interactively
                       </button>
@@ -6267,7 +6125,7 @@ const liveWiringPrice = liveSizing
                   <button
                     onClick={() => startBachsCheckout(quotedSystem ?? selectedSystemDetails)}
                     disabled={checkoutLoading}
-                    className="shrink-0 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-bold text-sm hover:bg-stone-800 transition-all flex items-center gap-2 disabled:opacity-60"
+                    className="shrink-0 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-bold text-sm hover:bg-stone-800 transition-colors flex items-center gap-2 disabled:opacity-60"
                   >
                     <ShoppingCart className="w-4 h-4" />
                     {checkoutLoading ? "Starting..." : "Buy"}
@@ -6283,7 +6141,7 @@ const liveWiringPrice = liveSizing
                   />
                 ) : (
                   <div className="flex flex-col md:flex-row gap-6">
-                      <div className={`flex-1 min-w-0 p-6 bg-stone-50 rounded-2xl border border-stone-100 transition-all ${selectedSystemDetails.inverter ? "" : "hidden"} ${ partialMode && !partialIncludedComponents.inverter ? "opacity-40 border-dashed border-stone-300 bg-white" : "" }`}>
+                      <div className={`flex-1 min-w-0 p-6 bg-stone-50 rounded-2xl border border-stone-100 transition-colors ${selectedSystemDetails.inverter ? "" : "hidden"} ${ partialMode && !partialIncludedComponents.inverter ? "opacity-40 border-dashed border-stone-300 bg-white" : "" }`}>
                         <Cpu className="w-8 h-8 text-emerald-600 mb-4" />
                         <h3 className="font-bold text-lg mb-1">{selectedSystemDetails.inverter}</h3>
                         <p className="text-sm text-stone-500">Central Power Unit</p>
@@ -6314,7 +6172,7 @@ const liveWiringPrice = liveSizing
                         </div>
                       </div>
 
-                      <div className={`flex-1 min-w-0 p-6 bg-stone-50 rounded-2xl border border-stone-100 transition-all ${
+                      <div className={`flex-1 min-w-0 p-6 bg-stone-50 rounded-2xl border border-stone-100 transition-colors ${
                         selectedSystemDetails.battery_config ? "" : "hidden"
                       } ${
                         partialMode && !partialIncludedComponents.batteries 
@@ -6356,7 +6214,7 @@ const liveWiringPrice = liveSizing
                         </div>
                       </div>
 
-                      <div className={`flex-1 min-w-0 p-6 bg-stone-50 rounded-2xl border border-stone-100 transition-all ${
+                      <div className={`flex-1 min-w-0 p-6 bg-stone-50 rounded-2xl border border-stone-100 transition-colors ${
                         selectedSystemDetails.panel_config ? "" : "hidden"
                       } ${
                         partialMode && !partialIncludedComponents.panels 
@@ -6467,7 +6325,7 @@ const liveWiringPrice = liveSizing
                                     <div
                                       key={item.id}
                                       title={tooltipText}
-                                      className={`p-4 rounded-2xl border transition-all relative ${
+                                      className={`p-4 rounded-2xl border transition-colors relative ${
                                         isIncluded
                                           ? (isOptional
                                             ? "bg-amber-50 border-amber-100"
@@ -6491,7 +6349,7 @@ const liveWiringPrice = liveSizing
                                               {WIRING_CATEGORY_LABELS[item.category]?.label ?? item.category}
                                             </p>
                                           </div>
-                                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                          <span className={`px-2 py-0.5 rounded-full text-xs font-bold shrink-0 ${
                                             isOptional
                                               ? (isIncluded ? "bg-amber-100 text-amber-700" : "bg-stone-100 text-stone-500")
                                               : "bg-emerald-100 text-emerald-700"
@@ -6596,7 +6454,7 @@ const liveWiringPrice = liveSizing
                                     <div
                                       key={item.id}
                                       title={tooltipText}
-                                      className={`p-4 rounded-2xl border transition-all relative ${
+                                      className={`p-4 rounded-2xl border transition-colors relative ${
                                         isIncluded
                                           ? "bg-stone-50 border-stone-300"
                                           : "bg-white border-dashed border-stone-200 opacity-70"
@@ -6616,7 +6474,7 @@ const liveWiringPrice = liveSizing
                                               {WIRING_CATEGORY_LABELS[item.category]?.label ?? item.category}
                                             </p>
                                           </div>
-                                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                          <span className={`px-2 py-0.5 rounded-full text-xs font-bold shrink-0 ${
                                             liveSizing.requiredIds.has(item.id)
                                               ? "bg-amber-100 text-amber-700"
                                               : "bg-stone-100 text-stone-600"
@@ -6685,7 +6543,7 @@ const liveWiringPrice = liveSizing
                                     <div
                                       key={cc.id}
                                       title={cc.description ?? cc.name}
-                                      className="p-4 rounded-2xl border bg-cyan-50 border-cyan-100 transition-all relative group"
+                                      className="p-4 rounded-2xl border bg-cyan-50 border-cyan-100 transition-colors relative group"
                                     >
                                       <div
                                         className="relative group"
@@ -6699,12 +6557,12 @@ const liveWiringPrice = liveSizing
                                             <p className="font-bold text-stone-900 break-words">{cc.name}</p>
                                             <p className="text-xs text-stone-500">Charge Controller</p>
                                           </div>
-                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-700 shrink-0">
+                                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-cyan-100 text-cyan-700 shrink-0">
                                             Optional
                                           </span>
                                         </div>
                                         <div className="space-y-1 text-xs text-stone-500 mb-3">
-                                          <div className="flex items-center justify-between gap-4"><span className="capitalize">Type</span><span className="font-semibold text-stone-700 uppercase">{cc.type}</span></div>
+                                          <div className="flex items-center justify-between gap-4"><span className="capitalize">Type</span><span className="font-semibold text-stone-700 ">{cc.type}</span></div>
                                           <div className="flex items-center justify-between gap-4"><span>Battery voltage</span><span className="font-semibold text-stone-700">{cc.battery_voltage}V</span></div>
                                           <div className="flex items-center justify-between gap-4"><span>Max PV</span><span className="font-semibold text-stone-700">{cc.max_pv_w}W</span></div>
                                           <div className="flex items-center justify-between gap-4"><span>Max Voc</span><span className="font-semibold text-stone-700">{cc.max_voc}V</span></div>
@@ -6788,7 +6646,7 @@ const liveWiringPrice = liveSizing
                                         onMouseEnter={showTip}
                                         onMouseMove={showTip}
                                         onMouseLeave={hideTip}
-                                        className="p-4 rounded-2xl border bg-amber-50 border-amber-100 transition-all relative group cursor-pointer hover:bg-amber-100"
+                                        className="p-4 rounded-2xl border bg-amber-50 border-amber-100 transition-colors relative group cursor-pointer hover:bg-amber-100"
                                       >
                                         <div className="flex items-center justify-between gap-3">
                                           <div className="flex-1 min-w-0">
@@ -6797,7 +6655,7 @@ const liveWiringPrice = liveSizing
                                               {WIRING_CATEGORY_LABELS[item.category]?.label ?? item.category}
                                             </p>
                                           </div>
-                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 shrink-0">
+                                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700 shrink-0">
                                             Optional
                                           </span>
                                         </div>
@@ -6860,14 +6718,14 @@ const liveWiringPrice = liveSizing
                                     onMouseEnter={showTip}
                                     onMouseMove={showTip}
                                     onMouseLeave={hideTip}
-                                    className={`p-4 rounded-2xl border transition-all relative group ${isSelected ? "bg-cyan-100 border-cyan-300" : "bg-cyan-50 border-cyan-100 hover:bg-cyan-100"}`}
+                                    className={`p-4 rounded-2xl border transition-colors relative group ${isSelected ? "bg-cyan-100 border-cyan-300" : "bg-cyan-50 border-cyan-100 hover:bg-cyan-100"}`}
                                   >
                                     <div className="flex items-center justify-between gap-3">
                                       <div className="flex-1 min-w-0">
                                         <p className="font-bold text-stone-900 break-words">{cc.name}</p>
                                         <p className="text-xs text-stone-500">{cc.battery_voltage}V {cc.type.toUpperCase()}</p>
                                       </div>
-                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-700 shrink-0">
+                                      <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-cyan-100 text-cyan-700 shrink-0">
                                         Optional
                                       </span>
                                     </div>
@@ -6905,24 +6763,24 @@ const liveWiringPrice = liveSizing
 
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 bg-emerald-50 rounded-2xl border border-emerald-100">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-emerald-600 mb-1">
+                        <p className="text-xs font-bold text-emerald-600 mb-1">
                           Total System Investment
                         </p>
-                        <p className="text-3xl font-black text-emerald-900">
+                        <p className="text-3xl font-bold text-emerald-900">
                           ₦{liveSystemTotal.toLocaleString()}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           onClick={() => generateQuote(quotedSystem ?? selectedSystemDetails)}
-                          className="bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all flex items-center gap-2"
+                          className="bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-colors flex items-center gap-2"
                         >
                           Generate Quote <ExternalLink className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => startBachsCheckout(quotedSystem ?? selectedSystemDetails)}
                           disabled={checkoutLoading}
-                          className="bg-stone-900 text-white px-8 py-3 rounded-xl font-bold hover:bg-stone-800 transition-all flex items-center gap-2 disabled:opacity-60"
+                          className="bg-stone-900 text-white px-8 py-3 rounded-xl font-bold hover:bg-stone-800 transition-colors flex items-center gap-2 disabled:opacity-60"
                         >
                           <ShoppingCart className="w-4 h-4" />
                           {checkoutLoading ? "Starting..." : "Buy"}
@@ -6938,7 +6796,7 @@ const liveWiringPrice = liveSizing
       {/* Product Editor Modal */}
       <AnimatePresence>
         {productDraft && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -6953,7 +6811,7 @@ const liveWiringPrice = liveSizing
               </div>
               <form className="p-6 space-y-4 overflow-y-auto flex-1 min-h-0 pb-8" onSubmit={saveProductDraft}>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Product Name</label>
+                  <label className="block text-xs font-bold text-stone-500 mb-1">Product Name</label>
                   <input
                     name="name"
                     required
@@ -6964,7 +6822,7 @@ const liveWiringPrice = liveSizing
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Description</label>
+                  <label className="block text-xs font-bold text-stone-500 mb-1">Description</label>
                   <textarea
                     rows={2}
                     value={productDraft.description}
@@ -6975,7 +6833,7 @@ const liveWiringPrice = liveSizing
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Price (₦)</label>
+                    <label className="block text-xs font-bold text-stone-500 mb-1">Price (₦)</label>
                     <input
                       name="price"
                       type="number"
@@ -6986,7 +6844,7 @@ const liveWiringPrice = liveSizing
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Catalog Category</label>
+                    <label className="block text-xs font-bold text-stone-500 mb-1">Catalog Category</label>
                     <select
                       name="product_type"
                       value={productDraft.product_type}
@@ -7017,7 +6875,7 @@ const liveWiringPrice = liveSizing
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Margin Category</label>
+                    <label className="block text-xs font-bold text-stone-500 mb-1">Margin Category</label>
                     <select
                       name="margin_category"
                       value={productDraft.margin_category}
@@ -7032,7 +6890,7 @@ const liveWiringPrice = liveSizing
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Kit Type</label>
+                    <label className="block text-xs font-bold text-stone-500 mb-1">Kit Type</label>
                     <select
                       name="kit_type"
                       value={productDraft.kit_type}
@@ -7059,7 +6917,7 @@ const liveWiringPrice = liveSizing
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Tags</label>
+                    <label className="block text-xs font-bold text-stone-500 mb-1">Tags</label>
                     <input
                       name="tags"
                       value={productDraft.tags}
@@ -7075,7 +6933,7 @@ const liveWiringPrice = liveSizing
                     {productDraft.kit_type === "solar" && (
                       <>
                         <div>
-                          <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Product Shape</label>
+                          <label className="block text-xs font-bold text-stone-500 mb-1">Product Shape</label>
                           <select
                             value={productDraft.shape}
                             onChange={(e) => {
@@ -7097,7 +6955,7 @@ const liveWiringPrice = liveSizing
 
                         {productDraft.shape === "single" && (
                           <div>
-                            <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Component</label>
+                            <label className="block text-xs font-bold text-stone-500 mb-1">Component</label>
                             <select
                               value={productDraft.single_role}
                               onChange={(e) => setProductDraft({ ...productDraft, single_role: e.target.value as ProductDraft["single_role"] })}
@@ -7197,7 +7055,7 @@ const liveWiringPrice = liveSizing
                           ]}
                         />
                         <div className="space-y-2">
-                          <p className="text-[10px] font-black uppercase tracking-wider text-stone-400">Devices in this kit</p>
+                          <p className="text-xs font-bold text-stone-400">Devices in this kit</p>
                           <div className="max-h-48 overflow-y-auto space-y-1 rounded-xl border border-stone-200 bg-white p-2">
                             {masterDevices
                               .filter((md) => md.category === "internet" || md.tags.includes("internet"))
@@ -7239,7 +7097,7 @@ const liveWiringPrice = liveSizing
       {/* Add Hardware Modal */}
       <AnimatePresence>
         {showAddMasterDevice && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -7252,12 +7110,12 @@ const liveWiringPrice = liveSizing
               </div>
               <form className="p-6 space-y-4 overflow-y-auto flex-1 min-h-0 pb-8" onSubmit={saveMasterDevice}>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Device Name</label>
+                  <label className="block text-xs font-bold text-stone-500 mb-1">Device Name</label>
                   <input name="name" defaultValue={itemData(editingMasterDevice)?.name} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" placeholder="e.g. LED Bulb" />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Category</label>
+                    <label className="block text-xs font-bold text-stone-500 mb-1">Category</label>
                     <select
                       name="category"
                       value={masterDeviceCategory}
@@ -7272,22 +7130,22 @@ const liveWiringPrice = liveSizing
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Default Watts</label>
+                    <label className="block text-xs font-bold text-stone-500 mb-1">Default Watts</label>
                     <input name="default_watts" type="number" step="any" defaultValue={itemData(editingMasterDevice)?.default_watts} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Starting Price (₦, optional)</label>
+                  <label className="block text-xs font-bold text-stone-500 mb-1">Starting Price (₦, optional)</label>
                   <input name="price" type="number" step="any" defaultValue={itemData(editingMasterDevice)?.price} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" placeholder="Leave blank for Price on request" />
                 </div>
                 <details className="rounded-2xl border border-stone-200 bg-stone-50/60" open={masterDeviceCategory === "internet"}>
-                  <summary className="cursor-pointer select-none px-4 py-3 text-xs font-bold uppercase text-stone-500">
+                  <summary className="cursor-pointer select-none px-4 py-3 text-xs font-bold text-stone-500">
                     Internet Device Specs (optional)
                   </summary>
                   <div className="p-4 pt-0 space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                       <div className="col-span-2">
-                        <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Device Class</label>
+                        <label className="block text-xs font-bold text-stone-500 mb-1">Device Class</label>
                         <select
                           name="device_class"
                           value={masterDeviceClass}
@@ -7304,7 +7162,7 @@ const liveWiringPrice = liveSizing
                         const field = INTERNET_SPEC_FIELDS.find((f) => f.key === key)!;
                         return (
                           <div key={key}>
-                            <label className="block text-xs font-bold uppercase text-stone-500 mb-1">{field.label}</label>
+                            <label className="block text-xs font-bold text-stone-500 mb-1">{field.label}</label>
                             <input
                               name={key}
                               type={field.type ?? "text"}
@@ -7320,13 +7178,13 @@ const liveWiringPrice = liveSizing
                         );
                       })}
                     </div>
-                    <p className="text-[10px] text-stone-400">
+                    <p className="text-xs text-stone-400">
                       The fields follow the device class. Used by the Internet details modal for power, runtime and installation traits.
                     </p>
                   </div>
                 </details>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Tags (comma separated)</label>
+                  <label className="block text-xs font-bold text-stone-500 mb-1">Tags (comma separated)</label>
                   <input name="tags" defaultValue={itemData(editingMasterDevice)?.tags?.join(", ")} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" placeholder="e.g. lighting, basic" />
                 </div>
                 <button type="submit" className="w-full py-3 bg-stone-900 text-white rounded-xl font-bold mt-4 shrink-0">
@@ -7339,7 +7197,7 @@ const liveWiringPrice = liveSizing
       </AnimatePresence>
       <AnimatePresence>
         {showAddHardware && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 ">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -7538,77 +7396,77 @@ const liveWiringPrice = liveSizing
                   return (
                     <div className="space-y-4">
                       <div>
-                        <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Model Name</label>
+                        <label className="block text-xs font-bold text-stone-500 mb-1">Model Name</label>
                         <input name="name" defaultValue={currentItem?.name} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Description (for catalog)</label>
+                        <label className="block text-xs font-bold text-stone-500 mb-1">Description (for catalog)</label>
                         <input name="description" defaultValue={(currentItem as any)?.description} placeholder="Brief marketing description..." className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Tags (comma separated)</label>
+                        <label className="block text-xs font-bold text-stone-500 mb-1">Tags (comma separated)</label>
                         <input name="tags" defaultValue={(currentItem as any)?.tags?.join(", ")} placeholder="e.g. residential, featured, budget" className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" />
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         {showAddHardware === "inverter" && (
                           <>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max AC (W)</label><input name="max_ac_w" type="number" step="any" defaultValue={(currentItem as Inverter)?.max_ac_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">DC Volts (V)</label><input name="system_vdc" type="number" step="any" defaultValue={(currentItem as Inverter)?.system_vdc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">PV Max (W)</label><input name="cc_max_pv_w" type="number" step="any" defaultValue={(currentItem as Inverter)?.cc_max_pv_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Voc (V)</label><input name="cc_max_voc" type="number" step="any" defaultValue={(currentItem as Inverter)?.cc_max_voc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Amps (A)</label><input name="cc_max_amps" type="number" step="any" defaultValue={(currentItem as Inverter)?.cc_max_amps} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Charge Amps (A)</label><input name="max_charge_amps" type="number" step="any" defaultValue={(currentItem as Inverter)?.max_charge_amps} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Parallel Units</label><input name="max_parallel_units" type="number" step="any" defaultValue={(currentItem as Inverter)?.max_parallel_units || 1} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">CC Type</label><select name="cc_type" defaultValue={(currentItem as Inverter)?.cc_type || "pwm"} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pwm">PWM</option><option value="mppt">MPPT</option></select></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max AC (W)</label><input name="max_ac_w" type="number" step="any" defaultValue={(currentItem as Inverter)?.max_ac_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">DC Volts (V)</label><input name="system_vdc" type="number" step="any" defaultValue={(currentItem as Inverter)?.system_vdc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">PV Max (W)</label><input name="cc_max_pv_w" type="number" step="any" defaultValue={(currentItem as Inverter)?.cc_max_pv_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Voc (V)</label><input name="cc_max_voc" type="number" step="any" defaultValue={(currentItem as Inverter)?.cc_max_voc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Amps (A)</label><input name="cc_max_amps" type="number" step="any" defaultValue={(currentItem as Inverter)?.cc_max_amps} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Charge Amps (A)</label><input name="max_charge_amps" type="number" step="any" defaultValue={(currentItem as Inverter)?.max_charge_amps} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Parallel Units</label><input name="max_parallel_units" type="number" step="any" defaultValue={(currentItem as Inverter)?.max_parallel_units || 1} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">CC Type</label><select name="cc_type" defaultValue={(currentItem as Inverter)?.cc_type || "pwm"} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pwm">PWM</option><option value="mppt">MPPT</option></select></div>
                           </>
                         )}
                         {showAddHardware === "panel" && (
                           <>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Watts (W)</label><input name="watts" type="number" step="any" defaultValue={(currentItem as Panel)?.watts} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Voc (V)</label><input name="voc" type="number" step="any" defaultValue={(currentItem as Panel)?.voc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Isc (A)</label><input name="isc" type="number" step="any" defaultValue={(currentItem as Panel)?.isc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Watts (W)</label><input name="watts" type="number" step="any" defaultValue={(currentItem as Panel)?.watts} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Voc (V)</label><input name="voc" type="number" step="any" defaultValue={(currentItem as Panel)?.voc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Isc (A)</label><input name="isc" type="number" step="any" defaultValue={(currentItem as Panel)?.isc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
                           </>
                         )}
                         {showAddHardware === "battery" && (
                           <>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Voltage (V)</label><input name="voltage" type="number" step="any" defaultValue={(currentItem as Battery)?.voltage} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Capacity (Ah)</label><input name="capacity_ah" type="number" step="any" defaultValue={(currentItem as Battery)?.capacity_ah} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Type</label><select name="type" defaultValue={(currentItem as Battery)?.type} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="lithium">Lithium</option><option value="lead-acid">Lead-Acid</option></select></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Parallel</label><input name="max_parallel_strings" type="number" step="any" defaultValue={(currentItem as Battery)?.max_parallel_strings} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Min C-Rate</label><input name="min_c_rate" type="number" step="any" defaultValue={(currentItem as Battery)?.min_c_rate} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Voltage (V)</label><input name="voltage" type="number" step="any" defaultValue={(currentItem as Battery)?.voltage} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Capacity (Ah)</label><input name="capacity_ah" type="number" step="any" defaultValue={(currentItem as Battery)?.capacity_ah} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Type</label><select name="type" defaultValue={(currentItem as Battery)?.type} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="lithium">Lithium</option><option value="lead-acid">Lead-Acid</option></select></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Parallel</label><input name="max_parallel_strings" type="number" step="any" defaultValue={(currentItem as Battery)?.max_parallel_strings} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Min C-Rate</label><input name="min_c_rate" type="number" step="any" defaultValue={(currentItem as Battery)?.min_c_rate} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
                           </>
                         )}
                         {showAddHardware === "powerstation" && (
                           <>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Capacity (Wh)</label><input name="capacity_wh" type="number" step="any" defaultValue={(currentItem as Powerstation)?.capacity_wh} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Output (W)</label><input name="max_output_w" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_output_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max PV Input (W)</label><input name="max_pv_input_w" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_pv_input_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Battery Type</label><select name="battery_type" defaultValue={(currentItem as Powerstation)?.battery_type || "lithium"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="lithium">Lithium</option><option value="lead-acid">Lead-Acid</option></select></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Inverter Type</label><select name="inverter_type" defaultValue={(currentItem as Powerstation)?.inverter_type || "pure-sine"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pure-sine">Pure Sine</option><option value="modified-sine">Modified Sine</option></select></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Charge Amps (A)</label><input name="max_charge_amps" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_charge_amps} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">System VDC (V)</label><input name="system_vdc" type="number" step="any" defaultValue={(currentItem as Powerstation)?.system_vdc || 12} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">CC Type</label><select name="cc_type" defaultValue={(currentItem as Powerstation)?.cc_type || "mppt"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pwm">PWM</option><option value="mppt">MPPT</option></select></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Voc (V)</label><input name="cc_max_voc" type="number" step="any" defaultValue={(currentItem as Powerstation)?.cc_max_voc} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max CC Amps (A)</label><input name="cc_max_amps" type="number" step="any" defaultValue={(currentItem as Powerstation)?.cc_max_amps} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Parallel Units</label><input name="max_parallel_units" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_parallel_units || 1} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Battery Voltage (V)</label><input name="battery_voltage" type="number" step="any" defaultValue={(currentItem as Powerstation)?.battery_voltage} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Capacity (Ah)</label><input name="capacity_ah" type="number" step="any" defaultValue={(currentItem as Powerstation)?.capacity_ah} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Min C-Rate</label><input name="min_c_rate" type="number" step="any" defaultValue={(currentItem as Powerstation)?.min_c_rate || 0.1} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Capacity (Wh)</label><input name="capacity_wh" type="number" step="any" defaultValue={(currentItem as Powerstation)?.capacity_wh} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Output (W)</label><input name="max_output_w" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_output_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max PV Input (W)</label><input name="max_pv_input_w" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_pv_input_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Battery Type</label><select name="battery_type" defaultValue={(currentItem as Powerstation)?.battery_type || "lithium"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="lithium">Lithium</option><option value="lead-acid">Lead-Acid</option></select></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Inverter Type</label><select name="inverter_type" defaultValue={(currentItem as Powerstation)?.inverter_type || "pure-sine"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pure-sine">Pure Sine</option><option value="modified-sine">Modified Sine</option></select></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Charge Amps (A)</label><input name="max_charge_amps" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_charge_amps} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">System VDC (V)</label><input name="system_vdc" type="number" step="any" defaultValue={(currentItem as Powerstation)?.system_vdc || 12} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">CC Type</label><select name="cc_type" defaultValue={(currentItem as Powerstation)?.cc_type || "mppt"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pwm">PWM</option><option value="mppt">MPPT</option></select></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Voc (V)</label><input name="cc_max_voc" type="number" step="any" defaultValue={(currentItem as Powerstation)?.cc_max_voc} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max CC Amps (A)</label><input name="cc_max_amps" type="number" step="any" defaultValue={(currentItem as Powerstation)?.cc_max_amps} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Parallel Units</label><input name="max_parallel_units" type="number" step="any" defaultValue={(currentItem as Powerstation)?.max_parallel_units || 1} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Battery Voltage (V)</label><input name="battery_voltage" type="number" step="any" defaultValue={(currentItem as Powerstation)?.battery_voltage} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Capacity (Ah)</label><input name="capacity_ah" type="number" step="any" defaultValue={(currentItem as Powerstation)?.capacity_ah} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Min C-Rate</label><input name="min_c_rate" type="number" step="any" defaultValue={(currentItem as Powerstation)?.min_c_rate || 0.1} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
                           </>
                         )}
                         {showAddHardware === "chargeController" && (
                           <>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Type</label><select name="type" defaultValue={(currentItem as ChargeController)?.type || "mppt"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pwm">PWM</option><option value="mppt">MPPT</option></select></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Battery Voltage (V)</label><input name="battery_voltage" type="number" step="any" defaultValue={(currentItem as ChargeController)?.battery_voltage} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max PV (W)</label><input name="max_pv_w" type="number" step="any" defaultValue={(currentItem as ChargeController)?.max_pv_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Voc (V)</label><input name="max_voc" type="number" step="any" defaultValue={(currentItem as ChargeController)?.max_voc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
-                            <div><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Max Amps (A)</label><input name="max_amps" type="number" step="any" defaultValue={(currentItem as ChargeController)?.max_amps} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Type</label><select name="type" defaultValue={(currentItem as ChargeController)?.type || "mppt"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl"><option value="pwm">PWM</option><option value="mppt">MPPT</option></select></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Battery Voltage (V)</label><input name="battery_voltage" type="number" step="any" defaultValue={(currentItem as ChargeController)?.battery_voltage} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max PV (W)</label><input name="max_pv_w" type="number" step="any" defaultValue={(currentItem as ChargeController)?.max_pv_w} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Voc (V)</label><input name="max_voc" type="number" step="any" defaultValue={(currentItem as ChargeController)?.max_voc} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                            <div><label className="block text-xs font-bold text-stone-500 mb-1">Max Amps (A)</label><input name="max_amps" type="number" step="any" defaultValue={(currentItem as ChargeController)?.max_amps} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
                           </>
                         )}
                         {showAddHardware === "wiring" && (
                           <>
                             <div className="col-span-2">
-                              <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Category</label>
+                              <label className="block text-xs font-bold text-stone-500 mb-1">Category</label>
                               <select
                                 name="category"
                                 value={wiringCategoryDraft}
@@ -7621,14 +7479,14 @@ const liveWiringPrice = liveSizing
                               </select>
                             </div>
                             <div className="col-span-2">
-                              <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Item Type</label>
+                              <label className="block text-xs font-bold text-stone-500 mb-1">Item Type</label>
                               <select name="wiring_type" defaultValue={currentItem?.type || (WIRING_OPTIONAL_BY_DEFAULT.includes(currentItem?.category || wiringCategoryForAdd) ? "nice-to-have" : "mandatory")} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl">
                                 <option value="mandatory">Required</option>
                                 <option value="nice-to-have">Optional</option>
                               </select>
                             </div>
                             <div className="col-span-2">
-                              <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Margin Category</label>
+                              <label className="block text-xs font-bold text-stone-500 mb-1">Margin Category</label>
                               <select name="margin_category" defaultValue={currentItem?.margin_category || "product"} className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl">
                                 {MARGIN_CATEGORY_OPTIONS.map((option) => (
                                   <option key={option.value} value={option.value}>{option.label}</option>
@@ -7644,7 +7502,7 @@ const liveWiringPrice = liveSizing
                             if (field.type === "number") {
                               return (
                                 <div key={field.key} className="col-span-2">
-                                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">{field.label}</label>
+                                  <label className="block text-xs font-bold text-stone-500 mb-1">{field.label}</label>
                                   <input 
                                     name={field.key} 
                                     type="number" 
@@ -7657,7 +7515,7 @@ const liveWiringPrice = liveSizing
                             } else if (field.type === "select" && field.options) {
                               return (
                                 <div key={field.key} className="col-span-2 sm:col-span-1">
-                                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">{field.label}</label>
+                                  <label className="block text-xs font-bold text-stone-500 mb-1">{field.label}</label>
                                   <select 
                                     name={field.key} 
                                     defaultValue={(currentItem as any)?.specs?.[field.key] || field.options[0]} 
@@ -7672,7 +7530,7 @@ const liveWiringPrice = liveSizing
                             } else {
                               return (
                                 <div key={field.key} className="col-span-2 sm:col-span-1">
-                                  <label className="block text-xs font-bold uppercase text-stone-500 mb-1">{field.label}</label>
+                                  <label className="block text-xs font-bold text-stone-500 mb-1">{field.label}</label>
                                   <input 
                                     name={field.key} 
                                     type="text" 
@@ -7684,11 +7542,11 @@ const liveWiringPrice = liveSizing
                             }
                           });
                         })()}
-                        <div className="col-span-2 sm:col-span-1"><label className="block text-xs font-bold uppercase text-stone-500 mb-1">Retail Price (₦)</label><input name="price" type="number" step="any" defaultValue={currentItem?.price} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
+                        <div className="col-span-2 sm:col-span-1"><label className="block text-xs font-bold text-stone-500 mb-1">Retail Price (₦)</label><input name="price" type="number" step="any" defaultValue={currentItem?.price} required className="w-full px-4 py-2 bg-stone-50 border border-stone-200 rounded-xl" /></div>
                         {wiringQtyCategory === "cables" && (
                           <>
                             <div className="col-span-2 sm:col-span-1">
-                              <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Quantity</label>
+                              <label className="block text-xs font-bold text-stone-500 mb-1">Quantity</label>
                               <input 
                                 name="qty" 
                                 type="number" 
@@ -7698,7 +7556,7 @@ const liveWiringPrice = liveSizing
                               />
                             </div>
                             <div className="col-span-2 sm:col-span-1">
-                              <label className="block text-xs font-bold uppercase text-stone-500 mb-1">Length Override (m)</label>
+                              <label className="block text-xs font-bold text-stone-500 mb-1">Length Override (m)</label>
                               <input 
                                 name="length_override" 
                                 type="number" 
@@ -7723,7 +7581,7 @@ const liveWiringPrice = liveSizing
       </AnimatePresence>
       <AnimatePresence>
         {selectedSystemLog && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 ">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}

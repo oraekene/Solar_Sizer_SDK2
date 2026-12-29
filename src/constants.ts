@@ -730,7 +730,7 @@ export const WIRING_SPEC_FIELDS: Record<WiringCategory, { key: string; label: st
 // API, which classifies stored products and hardware rows with the same rule.
 export const PRODUCT_TYPE_FILTERS: { id: "all" | "system" | "powerstation" | "component" | "accessory"; label: string; desc: string }[] = [
   { id: "all", label: "All", desc: "Everything in the catalog." },
-  { id: "system", label: "Complete Systems", desc: "Inverter, battery and panel bundles, including internet kits." },
+  { id: "system", label: "Complete systems", desc: "Inverter, battery and panel bundles, including internet kits." },
   { id: "powerstation", label: "Powerstations", desc: "Standalone all-in-one power units." },
   { id: "component", label: "Components", desc: "Panels, batteries and charge controllers." },
   { id: "accessory", label: "Accessories", desc: "Cables and installation extras." },

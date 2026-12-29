@@ -478,7 +478,7 @@ export default function ScraperReview({
       <div className="p-4 flex items-center gap-3 flex-wrap">
         <button
           onClick={() => setOpen(!open)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 transition-all"
+          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
         >
           <ClipboardList className="w-4 h-4" /> Scraper review
         </button>
@@ -504,7 +504,7 @@ export default function ScraperReview({
             </select>
             <button
               onClick={load}
-              className="px-3 py-2 rounded-xl text-sm font-bold bg-stone-100 text-stone-700 hover:bg-stone-200 transition-all flex items-center gap-2"
+              className="px-3 py-2 rounded-xl text-sm font-bold bg-stone-100 text-stone-700 hover:bg-stone-200 transition-colors flex items-center gap-2"
             >
               <RefreshCw className="w-4 h-4" /> Refresh
             </button>
@@ -512,7 +512,7 @@ export default function ScraperReview({
               <button
                 onClick={bulkApprove}
                 disabled={busy}
-                className="px-3 py-2 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-all disabled:opacity-50"
+                className="px-3 py-2 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
               >
                 Approve {checked.length} selected
               </button>
@@ -524,7 +524,7 @@ export default function ScraperReview({
 
       {open && discoveredBrands.length > 0 && (
         <div className="border-t border-stone-100 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <p className="text-xs font-bold text-stone-500">
             Discovered brand paths awaiting promotion ({discoveredBrands.length})
           </p>
           <p className="mt-1 text-xs text-stone-500">
@@ -534,7 +534,7 @@ export default function ScraperReview({
             {discoveredBrands.slice(0, 40).map((brand) => (
               <span key={brand.slug} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">
                 <a className="font-bold underline" href={brand.root_url} target="_blank" rel="noreferrer">{brand.slug}</a>
-                {' · '}
+                {', '}
                 <a className="underline" href={brand.facet_url} target="_blank" rel="noreferrer">facet</a>
               </span>
             ))}
@@ -544,7 +544,7 @@ export default function ScraperReview({
 
       {open && dedupeRows.length > 0 && (
         <div className="border-t border-stone-100 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <p className="text-xs font-bold text-stone-500">
             Host-model merge decisions ({dedupeRows.length})
           </p>
           <p className="mt-1 text-xs text-stone-500">Remove a wrong decision and the next rebuild keeps the two products apart again.</p>
@@ -555,7 +555,7 @@ export default function ScraperReview({
                   <span className="font-mono break-all">{row.loser_key}</span>
                   {' → '}
                   <span className="font-mono break-all">{row.survivor_key}</span>
-                  {` · ${Math.round(row.confidence * 100)}%`}
+                  {`, ${Math.round(row.confidence * 100)}%`}
                   {row.reason ? <span className="block text-stone-500">{row.reason}</span> : null}
                 </span>
                 <button
@@ -572,11 +572,11 @@ export default function ScraperReview({
 
       {open && runs.length > 0 && (
         <div className="border-t border-stone-100 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Recent runs and dead paths</p>
+          <p className="text-xs font-bold text-stone-500">Recent runs and dead paths</p>
           <ul className="mt-2 space-y-1 text-xs text-stone-700">
             {runs.slice(0, 10).map((run) => (
               <li key={run.run_id}>
-                <span className="font-bold">{run.kind}</span> · {run.status} · {run.started_at} · {(run.sources ?? []).join(', ')}
+                <span className="font-bold">{run.kind}</span>, {run.status}, {run.started_at}, {(run.sources ?? []).join(', ')}
               </li>
             ))}
           </ul>
@@ -584,7 +584,7 @@ export default function ScraperReview({
             <ul className="mt-2 space-y-1 text-xs text-red-700">
               {deadPathRows.slice(0, 20).map((dead) => (
                 <li key={dead.path}>
-                  <span className="font-mono break-all">{dead.path}</span> · {dead.runs} run(s) · {dead.reason}
+                  <span className="font-mono break-all">{dead.path}</span>, {dead.runs} run(s), {dead.reason}
                 </li>
               ))}
             </ul>
@@ -594,7 +594,7 @@ export default function ScraperReview({
 
       {open && (
         <div className="border-t border-stone-100 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Scraper thresholds</p>
+          <p className="text-xs font-bold text-stone-500">Scraper thresholds</p>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             {thresholdFields.map(([key, label]) => (
               <label key={key} className="text-xs text-stone-600">
@@ -622,14 +622,14 @@ export default function ScraperReview({
 
       {open && archivedOffers.length > 0 && (
         <div className="border-t border-stone-100 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <p className="text-xs font-bold text-stone-500">
             Archived offers ({archivedOffers.length} shown)
           </p>
           <ul className="mt-2 space-y-1.5">
             {archivedOffers.slice(0, 20).map((offer) => (
               <li key={offer.id} className="flex items-start gap-2 text-xs text-stone-700">
                 <span className="min-w-0 flex-1">
-                  <span className="font-bold">{offer.source_site}</span> · {naira(offer.price)} · {offer.reason_code ?? offer.status}
+                  <span className="font-bold">{offer.source_site}</span>, {naira(offer.price)}, {offer.reason_code ?? offer.status}
                   <span className="block truncate text-stone-500">{offer.source_url}</span>
                 </span>
                 <button
@@ -646,14 +646,14 @@ export default function ScraperReview({
 
       {open && spotSample.length > 0 && (
         <div className="border-t border-stone-100 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <p className="text-xs font-bold text-stone-500">
             Spot check ({spotSample.length} offers) — tick what matches the source page
           </p>
           <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
             {spotSample.map((row) => (
               <div key={row.id} className="flex items-start gap-2 text-xs text-stone-700">
                 <span className="min-w-0 flex-1">
-                  <span className="font-bold">{row.source_site}</span> · {naira(row.price)} ·{' '}
+                  <span className="font-bold">{row.source_site}</span>, {naira(row.price)}, {' '}
                   {String(row.stated_specs?.name ?? row.id)}
                   <span className="block text-stone-500">
                     brand: {String(row.stated_specs?.brand ?? 'none')}
@@ -692,7 +692,7 @@ export default function ScraperReview({
             <p className="p-6 text-sm text-stone-500">No candidate with this status.</p>
           ) : (
             <table className="w-full text-sm">
-              <thead className="bg-stone-50 text-left text-xs uppercase tracking-wider text-stone-500">
+              <thead className="bg-stone-50 text-left text-xs text-stone-500">
                 <tr>
                   <th className="p-3 w-8"></th>
                   <th className="p-3">Product</th>
@@ -756,7 +756,7 @@ export default function ScraperReview({
                           {(candidate.risk_flags ?? []).map((flag) => (
                             <span
                               key={flag}
-                              className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold"
+                              className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-xs font-bold"
                             >
                               {flag}
                             </span>
@@ -770,7 +770,7 @@ export default function ScraperReview({
                             setSelected(candidate);
                             loadOffers(candidate);
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-stone-100 text-stone-700 text-xs font-bold hover:bg-stone-200 transition-all"
+                          className="px-3 py-1.5 rounded-lg bg-stone-100 text-stone-700 text-xs font-bold hover:bg-stone-200 transition-colors"
                         >
                           Open
                         </button>
@@ -785,13 +785,13 @@ export default function ScraperReview({
       )}
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 overflow-y-auto">
           <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden">
             <div className="p-6 border-b border-stone-100 flex items-start justify-between gap-4">
               <div>
                 <h3 className="font-bold text-xl">{String(selected.proposed_data.name ?? selected.id)}</h3>
                 <p className="text-xs text-stone-500">
-                  {selected.id} · {selected.product_type} · {specLine(selected.proposed_data)}
+                  {selected.id}, {selected.product_type}, {specLine(selected.proposed_data)}
                 </p>
               </div>
               <button
@@ -805,19 +805,19 @@ export default function ScraperReview({
             <div className="p-6 space-y-5 max-h-[60vh] overflow-y-auto">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
                 <div className="bg-stone-50 rounded-xl p-3">
-                  <div className="text-xs uppercase tracking-wider text-stone-500">Proposed</div>
+                  <div className="text-xs text-stone-500">Proposed</div>
                   <div className="font-bold">{naira(selected.proposed_price)}</div>
                 </div>
                 <div className="bg-stone-50 rounded-xl p-3">
-                  <div className="text-xs uppercase tracking-wider text-stone-500">Current row</div>
+                  <div className="text-xs text-stone-500">Current row</div>
                   <div className="font-bold">{naira(selected.current_price)}</div>
                 </div>
                 <div className="bg-stone-50 rounded-xl p-3">
-                  <div className="text-xs uppercase tracking-wider text-stone-500">Status</div>
+                  <div className="text-xs text-stone-500">Status</div>
                   <div className="font-bold">{selected.status}</div>
                 </div>
                 <div className="bg-stone-50 rounded-xl p-3">
-                  <div className="text-xs uppercase tracking-wider text-stone-500">Row</div>
+                  <div className="text-xs text-stone-500">Row</div>
                   <div className="font-bold text-xs break-all">{selected.current_hardware_row ?? 'new'}</div>
                 </div>
               </div>
@@ -880,7 +880,7 @@ export default function ScraperReview({
               {selected.risk_flags?.length > 0 && (
                 <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-xl p-3 text-sm text-amber-800">
                   <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{selected.risk_flags.join(' · ')}</span>
+                  <span>{selected.risk_flags.join(', ')}</span>
                 </div>
               )}
 
@@ -907,7 +907,7 @@ export default function ScraperReview({
                         <span className="font-bold text-amber-900">{String(entry.field)}</span>
                         <span className="text-stone-600">{String(entry.value ?? '')}</span>
                         <span className="text-amber-700 font-semibold">
-                          {String(entry.source)} · {String(entry.confidence)} confidence
+                          {String(entry.source)}, {String(entry.confidence)} confidence
                         </span>
                       </div>
                     ))}
@@ -927,6 +927,10 @@ export default function ScraperReview({
                         <img
                           src={offer.image_thumb}
                           alt=""
+                          width={40}
+                          height={40}
+                          loading="lazy"
+                          decoding="async"
                           className="w-10 h-10 rounded-lg object-cover border border-stone-200"
                         />
                       ) : (
@@ -942,18 +946,18 @@ export default function ScraperReview({
                       </div>
                       <div className="text-stone-500">checked {ago(offer.last_checked)}</div>
                       {offer.status !== 'qualified' && (
-                        <span className="px-2 py-0.5 rounded-full bg-stone-200 text-stone-600 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-stone-200 text-stone-600 text-xs font-bold">
                           {offer.reason_code ?? offer.status}
                         </span>
                       )}
                       {offer.collapsed_count > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
                           {offer.collapsed_count} identical {offer.collapsed_count === 1 ? 'ad' : 'ads'} collapsed
                         </span>
                       )}
                       {Array.isArray(offer.trading_signals?.cross_posted_offer_ids) &&
                         offer.trading_signals.cross_posted_offer_ids.length > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">
                             cross-posted
                           </span>
                         )}
@@ -978,7 +982,7 @@ export default function ScraperReview({
                 <div className="space-y-2">
                   {['name', 'price', ...(REQUIRED_SPECS[selected.product_type] ?? [])].map((field) => (
                     <div key={field}>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+                      <label className="block text-xs font-bold text-stone-500">
                         {field.replace(/_/g, ' ')}
                       </label>
                       <input
@@ -987,20 +991,20 @@ export default function ScraperReview({
                         onChange={(event) =>
                           setEditData((previous) => ({ ...previous, [field]: event.target.value }))
                         }
-                        className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                        className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl focus:ring-2 focus:ring-emerald-500 "
                       />
                     </div>
                   ))}
                   <button
                     onClick={() => saveEdit(selected)}
                     disabled={busy}
-                    className="px-3 py-2 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 transition-all flex items-center gap-2"
+                    className="px-3 py-2 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 transition-colors flex items-center gap-2"
                   >
                     <Pencil className="w-4 h-4" /> Save the edit
                   </button>
                 </div>
                 <div className="space-y-2">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-500">
+                  <label className="block text-xs font-bold text-stone-500">
                     Merge into an existing row
                   </label>
                   <select
@@ -1018,7 +1022,7 @@ export default function ScraperReview({
                   <button
                     onClick={() => saveMerge(selected)}
                     disabled={busy || !mergeId}
-                    className="px-3 py-2 rounded-xl text-sm font-bold bg-stone-100 text-stone-800 hover:bg-stone-200 transition-all disabled:opacity-50"
+                    className="px-3 py-2 rounded-xl text-sm font-bold bg-stone-100 text-stone-800 hover:bg-stone-200 transition-colors disabled:opacity-50"
                   >
                     Save the merge
                   </button>
@@ -1034,21 +1038,21 @@ export default function ScraperReview({
                   setBusy(false);
                 }}
                 disabled={busy}
-                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-all disabled:opacity-50 flex items-center gap-2"
+                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50 flex items-center gap-2"
               >
                 <Check className="w-4 h-4" /> Approve
               </button>
               <button
                 onClick={() => publish(selected)}
                 disabled={busy || selectedMissing.length > 0}
-                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 transition-all disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-900 text-white hover:bg-stone-800 transition-colors disabled:opacity-50"
               >
                 Publish
               </button>
               <button
                 onClick={() => reject(selected)}
                 disabled={busy}
-                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-100 text-stone-700 hover:bg-stone-200 transition-all disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-100 text-stone-700 hover:bg-stone-200 transition-colors disabled:opacity-50"
               >
                 Reject
               </button>
@@ -1060,13 +1064,13 @@ export default function ScraperReview({
                   setSelected(null);
                 }}
                 disabled={busy}
-                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-100 text-stone-700 hover:bg-stone-200 transition-all disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-100 text-stone-700 hover:bg-stone-200 transition-colors disabled:opacity-50"
               >
                 Mark as duplicate
               </button>
               <button
                 onClick={() => setSelected(null)}
-                className="ml-auto px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-50 text-stone-600 hover:bg-stone-100 transition-all"
+                className="ml-auto px-4 py-2.5 rounded-xl text-sm font-bold bg-stone-50 text-stone-600 hover:bg-stone-100 transition-colors"
               >
                 Close
               </button>

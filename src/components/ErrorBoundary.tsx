@@ -27,30 +27,25 @@ class ErrorBoundary extends React.Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-stone-50 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-white border border-stone-200 rounded-3xl p-8 shadow-xl text-center">
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6 text-red-600">
-              <AlertCircle className="w-8 h-8" />
-            </div>
-            <h1 className="text-2xl font-bold text-stone-900 mb-2">Something went wrong</h1>
-            <p className="text-stone-500 mb-8">
-              The application encountered an unexpected error. We've logged it and are working on a fix.
+        <div className="app-shell" style={{ justifyContent: "center", alignItems: "center", padding: 24 }}>
+          <section className="panel" style={{ maxWidth: 540, width: "100%" }} aria-labelledby="error-title">
+            <p className="sys-status status-risk" style={{ marginBottom: 10 }}>
+              <AlertCircle className="w-4 h-4" aria-hidden="true" /> SolarSizer stopped
             </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-2xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-200 mx-auto"
-            >
-              <RefreshCw className="w-5 h-5" />
-              <span>Refresh Page</span>
+            <h1 id="error-title" style={{ fontSize: "2rem", margin: "0 0 10px" }}>This page hit an error.</h1>
+            <p style={{ margin: "0 0 20px", color: "var(--text-muted)", maxWidth: "48ch" }}>
+              Reload to try again. Saved profiles and results stay in this browser.
+            </p>
+            <button type="button" onClick={() => window.location.reload()} className="btn btn-primary">
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              Reload SolarSizer
             </button>
             {this.state.error && (
-              <div className="mt-8 p-4 bg-stone-100 rounded-xl text-left overflow-auto max-h-40">
-                <p className="text-xs font-mono text-stone-600 whitespace-pre-wrap">
-                  {this.state.error.toString()}
-                </p>
-              </div>
+              <pre style={{ marginTop: 24, padding: 14, background: "var(--surface-2)", borderRadius: 8, overflow: "auto", maxHeight: 160, fontSize: "0.75rem", whiteSpace: "pre-wrap" }}>
+                {this.state.error.toString()}
+              </pre>
             )}
-          </div>
+          </section>
         </div>
       );
     }

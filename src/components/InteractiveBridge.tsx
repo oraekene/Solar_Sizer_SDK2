@@ -61,7 +61,7 @@ export default function InteractiveBridge({ devices, initialDeficit, onClose, on
 
   return (
     <div className="space-y-6">
-      <div className={`p-4 rounded-2xl flex items-center justify-between border transition-all ${currentDeficit === 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
+      <div className={`p-4 rounded-2xl flex items-center justify-between border transition-colors ${currentDeficit === 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'}`}>
         <div className="flex items-center gap-3">
           {currentDeficit === 0 ? (
             <CheckCircle2 className="w-6 h-6 text-emerald-600" />
@@ -69,8 +69,8 @@ export default function InteractiveBridge({ devices, initialDeficit, onClose, on
             <AlertCircle className="w-6 h-6 text-amber-600" />
           )}
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Remaining Deficit</p>
-            <p className={`text-2xl font-black ${currentDeficit === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+            <p className="text-xs font-bold text-stone-500">Remaining Deficit</p>
+            <p className={`text-2xl font-bold ${currentDeficit === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
               {currentDeficit.toFixed(0)}Wh
             </p>
           </div>
@@ -79,7 +79,7 @@ export default function InteractiveBridge({ devices, initialDeficit, onClose, on
           <motion.div 
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
-            className="bg-emerald-600 text-white px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest"
+            className="bg-emerald-600 text-white px-4 py-1.5 rounded-full text-xs font-bold "
           >
             Gap Bridged!
           </motion.div>
@@ -87,7 +87,7 @@ export default function InteractiveBridge({ devices, initialDeficit, onClose, on
       </div>
 
       <div className="space-y-4">
-        <h4 className="font-bold text-sm text-stone-400 uppercase tracking-widest flex items-center gap-2">
+        <h4 className="font-bold text-sm text-stone-400 flex items-center gap-2">
           <Clock className="w-4 h-4" /> Adjust Usage Windows
         </h4>
         
@@ -104,7 +104,7 @@ export default function InteractiveBridge({ devices, initialDeficit, onClose, on
 
               {device.ranges.map((range, rIdx) => (
                 <div key={rIdx} className="space-y-3">
-                  <div className="flex justify-between text-[10px] font-bold uppercase text-stone-400">
+                  <div className="flex justify-between text-xs font-bold text-stone-400">
                     <span>Start: {getHourLabel(range.start)}</span>
                     <span>End: {getHourLabel(range.end)}</span>
                   </div>

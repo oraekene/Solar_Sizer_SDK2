@@ -431,13 +431,13 @@ export function buildCombinations(
 
     if (sim.passed && effectiveDeficitWh === 0) {
       status = "Optimal";
-      advice = "Perfect match. Fully covers your scheduled daily energy needs based on hourly simulation.";
+      advice = "Fully covered. This system meets your scheduled daily energy needs in the 24-hour check.";
     } else if (deficitPercentage <= tolerance) {
       status = "Conditional";
-      advice = `⚠️ Blackout Risk: You are short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%).`;
+      advice = `Short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). This system may not last the full schedule.`;
     } else {
       status = "High Risk";
-      advice = `🚨 High Blackout Risk: You are short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). Use the sliders below to adjust your schedule and prevent this.`;
+      advice = `Undersized: short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). It falls below your shortfall limit.`;
     }
 
     prodLog.push(`Status: ${status}.`);
@@ -518,13 +518,13 @@ export function buildCombinations(
 
     if (sim.passed && effectiveDeficitWh === 0) {
       status = "Optimal";
-      advice = "This powerstation covers your load.";
+      advice = "Fully covered. This powerstation meets your scheduled daily energy needs in the 24-hour check.";
     } else if (deficitPercentage <= tolerance) {
       status = "Conditional";
-      advice = `⚠️ Blackout Risk: Short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%).`;
+      advice = `Short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). This powerstation may not last the full schedule.`;
     } else {
       status = "High Risk";
-      advice = `🚨 High Blackout Risk: Short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%).`;
+      advice = `Undersized: short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). It falls below your shortfall limit.`;
     }
 
     psLog.push(`Daily Yield: ${dailyYield.toFixed(0)}Wh.`);
@@ -722,17 +722,17 @@ export function buildCombinations(
 
           if (sim.passed && effectiveDeficitWh === 0) {
             status = "Optimal";
-            advice = "Perfect match. Fully covers your scheduled daily energy needs based on hourly simulation.";
+            advice = "Fully covered. This system meets your scheduled daily energy needs in the 24-hour check.";
             panelLog.push(`✅ System passed 24-hour hourly stress test.`);
           } else if (deficitPercentage <= tolerance) {
             status = "Conditional";
             const controllerWarning = ccType.toUpperCase();
-            advice = `⚠️ Blackout Risk: With this ${controllerWarning} setup, your battery will drain at ${sim.failureTime}. You are short by ${effectiveDeficitWh.toFixed(0)}Wh. Use the sliders below to adjust your schedule and prevent this.`;
+            advice = `Short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). With this ${controllerWarning} setup, the battery may drain at ${sim.failureTime}. Shorten the load window in View details to close the gap.`;
             panelLog.push(`⚠️ System failed hourly simulation (${deficitPercentage.toFixed(0)}% deficit), but within tolerance.`);
           } else {
             status = "High Risk";
             const controllerWarning = ccType.toUpperCase();
-            advice = `🚨 High Blackout Risk: Your battery will drain at ${sim.failureTime}. You are short by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). This system is significantly undersized for your load.`;
+            advice = `Undersized by ${effectiveDeficitWh.toFixed(0)}Wh (${deficitPercentage.toFixed(0)}%). With this ${controllerWarning} setup, the battery drains at ${sim.failureTime}. It falls below your shortfall limit.`;
             panelLog.push(`🚨 System failed hourly simulation with high deficit (${deficitPercentage.toFixed(0)}%).`);
           }
 
