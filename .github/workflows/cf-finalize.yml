@@ -1,0 +1,107 @@
+name: Cloudflare D1 finalize move
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Export old D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_NEW }}
+          CLOUDFLARE_ACCOUNT_ID: baadb8542499ad04ed9e0432215f3fb6
+        run: |
+          set -euo pipefail
+          npx wrangler d1 export solar-sizer-sdk2 --remote --skip-confirmation --output /tmp/solar-sizer-sdk2-backup.sql
+          ls -lh /tmp/solar-sizer-sdk2-backup.sql
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solar-sizer-sdk2-final-backup-2026-12-29
+          path: /tmp/solar-sizer-sdk2-backup.sql
+          retention-days: 30
+
+      - name: Replace database in Animated Snowman
+        env:
+          CF_TOKEN_NEW: ${{ secrets.CF_TOKEN_NEW }}
+        run: |
+          set -euo pipefail
+          curl -sS -X DELETE -H "Authorization: Bearer ${CF_TOKEN_NEW}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database/19e21b1e-9bf3-42b5-be2d-d89e21f308d9" | head -c 500
+          echo ""
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${CF_TOKEN_NEW}" \
+            -H "content-type: application/json" \
+            -d '{"name":"solar-sizer-sdk2"}' \
+            "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database" > create.json
+          head -c 1000 create.json
+          echo ""
+          UUID=$(jq -r '.result.uuid // empty' create.json)
+          if [ -z "${UUID}" ]; then
+            echo "No database uuid returned"
+            exit 1
+          fi
+          echo "NEW_DB_UUID=${UUID}" >> "$GITHUB_ENV"
+          node -e 'const fs=require("fs"); let t=fs.readFileSync("wrangler.jsonc","utf8"); t=t.replace("5abe0992-246a-43a9-aaf1-06c89c3d5872", process.env.NEW_DB_UUID); fs.writeFileSync("wrangler.migrate.jsonc", t);'
+
+      - name: Import data into new D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_NEW }}
+          CLOUDFLARE_ACCOUNT_ID: 1fdc43122126f8bded6d95bd9fe13356
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute solar-sizer-sdk2 -c wrangler.migrate.jsonc --remote --file /tmp/solar-sizer-sdk2-backup.sql
+          npx wrangler d1 execute solar-sizer-sdk2 -c wrangler.migrate.jsonc --remote --command="SELECT 'offers' AS t, COUNT(*) AS n FROM hardware_offers UNION ALL SELECT 'candidates', COUNT(*) FROM hardware_candidates UNION ALL SELECT 'queue', COUNT(*) FROM scraper_queue UNION ALL SELECT 'run_report', COUNT(*) FROM run_report;"
+
+      - run: npm run build
+
+      - name: Deploy Worker to Animated Snowman
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_NEW }}
+          CLOUDFLARE_ACCOUNT_ID: 1fdc43122126f8bded6d95bd9fe13356
+        run: |
+          set -euo pipefail
+          npx wrangler deploy -c wrangler.migrate.jsonc
+
+      - name: Set Worker admin secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_NEW }}
+          CLOUDFLARE_ACCOUNT_ID: 1fdc43122126f8bded6d95bd9fe13356
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${ADMIN_PASSWORD}" | npx wrangler secret put ADMIN_PASSWORD -c wrangler.migrate.jsonc
+
+      - name: Verify new Worker
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6; do
+            CODE=$(curl -sS -o /tmp/health.json -w '%{http_code}' --max-time 20 "https://sdk2.animated-snowman.workers.dev/healthz" || true)
+            echo "healthz attempt ${i}: ${CODE}"
+            if [ "${CODE}" = "200" ]; then break; fi
+            sleep 5
+          done
+          cat /tmp/health.json
+          echo ""
+          DASH=$(curl -sS -o /tmp/dash.json -w '%{http_code}' --max-time 30 -H "x-admin-key: ${ADMIN_PASSWORD}" "https://sdk2.animated-snowman.workers.dev/api/scraper/dashboard?sample=1")
+          echo "dashboard status: ${DASH}"
+          head -c 600 /tmp/dash.json
+          echo ""
+          if [ "${DASH}" != "200" ]; then
+            exit 1
+          fi
