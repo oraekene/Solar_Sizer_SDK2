@@ -49,6 +49,33 @@ export function shouldApplySemantic(verdict: SemanticVerdict | null): boolean {
   );
 }
 
+export type SemanticMessageContent =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
+// The second pass rides on the product image when the text pass abstains. The
+// model reads any brand name or logo visible on the product or packaging and
+// answers with the same JSON shape, so the confidence gate stays in force.
+export function buildSemanticMessages(
+  input: {
+    title: string;
+    currentBrand: string | null;
+    sellerName: string | null;
+    specs: Record<string, unknown>;
+  },
+  imageDataUrl?: string | null,
+): SemanticMessageContent[] {
+  const text = buildSemanticPrompt(input);
+  if (!imageDataUrl) return [{ type: 'text', text }];
+  return [
+    {
+      type: 'text',
+      text: `${text}\nAlso read any brand name or logo visible on the product or packaging in the image. Use null when no brand text is legible.`,
+    },
+    { type: 'image_url', image_url: { url: imageDataUrl } },
+  ];
+}
+
 export function buildSemanticPrompt(input: {
   title: string;
   currentBrand: string | null;

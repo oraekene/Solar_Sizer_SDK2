@@ -86,6 +86,25 @@ export default function ScraperReview({
   const [discoveredBrands, setDiscoveredBrands] = useState<
     Array<{ slug: string; facet_url: string; root_url: string }>
   >([]);
+  const [dedupeRows, setDedupeRows] = useState<
+    Array<{ loser_key: string; survivor_key: string; confidence: number; reason: string }>
+  >([]);
+  const [runs, setRuns] = useState<
+    Array<{
+      run_id: string;
+      kind: string;
+      status: string;
+      started_at: string;
+      sources: string[];
+      report: Record<string, unknown>;
+    }>
+  >([]);
+  const [thresholds, setThresholds] = useState<Record<string, number>>({});
+  const [archivedOffers, setArchivedOffers] = useState<Offer[]>([]);
+  const [spotSample, setSpotSample] = useState<
+    Array<{ id: string; source_site: string; price: number | null; stated_specs: Record<string, unknown> }>
+  >([]);
+  const [spotMarks, setSpotMarks] = useState<Record<string, { price: boolean; brand: boolean; model: boolean }>>({});
 
   const load = useCallback(async () => {
     const headers = { 'x-admin-key': adminKey };
@@ -100,6 +119,45 @@ export default function ScraperReview({
       const stored = (await brandsResponse.json()) as { brands?: Array<{ slug: string; facet_url: string; root_url: string }> } | null;
       setDiscoveredBrands(stored?.brands ?? []);
     }
+    const dedupeResponse = await fetch('/api/scraper/dedupe', { headers });
+    if (dedupeResponse.ok) {
+      const body = (await dedupeResponse.json()) as {
+        detail?: Array<{ loser_key: string; survivor_key: string; confidence: number; reason: string }>;
+      };
+      setDedupeRows(body.detail ?? []);
+    }
+    const runsResponse = await fetch('/api/scraper/runs?limit=30', { headers });
+    if (runsResponse.ok) {
+      const body = (await runsResponse.json()) as { runs?: typeof runs };
+      setRuns(body.runs ?? []);
+    }
+    const thresholdsResponse = await fetch('/api/scraper/thresholds', { headers });
+    if (thresholdsResponse.ok) {
+      setThresholds((await thresholdsResponse.json()) as Record<string, number>);
+    }
+    const archivedResponse = await fetch('/api/scraper/offers?status=excluded&limit=50', { headers });
+    if (archivedResponse.ok) {
+      setArchivedOffers((await archivedResponse.json()) as Offer[]);
+    }
+  }, [adminKey]);
+
+  // The spot-check sample is drawn once on open, so the marks stay attached
+  // to the same thirty offers while the owner scores them.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const response = await fetch('/api/scraper/dashboard?sample=30', {
+        headers: { 'x-admin-key': adminKey },
+      });
+      if (!response.ok || cancelled) return;
+      const body = (await response.json()) as {
+        sample?: Array<{ id: string; source_site: string; price: number | null; stated_specs: Record<string, unknown> }>;
+      };
+      setSpotSample(body.sample ?? []);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [adminKey]);
 
   useEffect(() => {
@@ -131,6 +189,31 @@ export default function ScraperReview({
   const pending = candidates.filter((candidate) => candidate.status === 'pending_review');
   const visible = filter === 'all' ? candidates : candidates.filter((candidate) => candidate.status === filter);
 
+  const deadPathRows = (() => {
+    const byPath = new Map<string, { path: string; reason: string; runs: number }>();
+    for (const run of runs) {
+      const dead = (run.report?.dead_paths ?? []) as Array<{ id?: string; reason?: string }>;
+      for (const entry of dead) {
+        if (!entry.id) continue;
+        const existing = byPath.get(entry.id);
+        if (existing) existing.runs += 1;
+        else byPath.set(entry.id, { path: entry.id, reason: entry.reason ?? '', runs: 1 });
+      }
+    }
+    return [...byPath.values()].sort((a, b) => b.runs - a.runs);
+  })();
+
+  const thresholdFields: Array<[string, string]> = [
+    ['price_band', 'Price band'],
+    ['price_outlier_share', 'Outlier share'],
+    ['not_found_strikes', 'Not-found strikes'],
+    ['unverified_after_days', 'Unverified days'],
+    ['perceptual_hash_distance', 'Hash distance'],
+    ['seller_min_rating', 'Seller min rating'],
+    ['seller_min_reviews', 'Seller min reviews'],
+    ['seller_min_years', 'Seller min years'],
+  ];
+
   const review = async (ids: string[], status: 'approved' | 'rejected' | 'duplicate', reason?: string) => {
     const response = await fetch('/api/scraper/candidates/review', {
       method: 'POST',
@@ -146,6 +229,66 @@ export default function ScraperReview({
       current && ids.includes(current.id) ? { ...current, status } : current,
     );
     return true;
+  };
+
+  const removeDedupe = async (loserKey: string) => {
+    if (!confirm(`Remove this merge decision?\n${loserKey}`)) return;
+    const response = await fetch('/api/scraper/dedupe/remove', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ loser_key: loserKey }),
+    });
+    setMessage(response.ok ? 'Merge decision removed.' : 'The merge decision could not be removed.');
+    if (response.ok) await load();
+  };
+
+  const saveThresholds = async () => {
+    const response = await fetch('/api/scraper/thresholds', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ value: thresholds }),
+    });
+    if (!response.ok) {
+      setMessage('The thresholds could not be saved.');
+      return;
+    }
+    setThresholds((await response.json()) as Record<string, number>);
+    setMessage('Thresholds saved.');
+  };
+
+  const promoteOffer = async (offerId: string) => {
+    const response = await fetch('/api/scraper/offers/promote', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ offer_id: offerId }),
+    });
+    setMessage(response.ok ? 'Offer promoted to the review queue.' : 'The offer could not be promoted.');
+    if (response.ok) await load();
+  };
+
+  const saveSpotCheck = async () => {
+    const rows = spotSample.map((row) => ({
+      id: row.id,
+      ...(spotMarks[row.id] ?? { price: false, brand: false, model: false }),
+    }));
+    const count = (key: 'price' | 'brand' | 'model') => rows.filter((row) => row[key]).length;
+    const summary = {
+      at: new Date().toISOString(),
+      sample: rows.length,
+      price: count('price'),
+      brand: count('brand'),
+      model: count('model'),
+    };
+    const response = await fetch('/api/settings/spotcheck_latest', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ value: { summary, rows } }),
+    });
+    setMessage(
+      response.ok
+        ? `Spot check saved: price ${summary.price}/${summary.sample}, brand ${summary.brand}/${summary.sample}, model ${summary.model}/${summary.sample}.`
+        : 'The spot check could not be saved.',
+    );
   };
 
   // The edit and the merge both write the candidate back. The Worker keeps a
@@ -396,6 +539,150 @@ export default function ScraperReview({
               </span>
             ))}
           </div>
+        </div>
+      )}
+
+      {open && dedupeRows.length > 0 && (
+        <div className="border-t border-stone-100 px-4 py-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Host-model merge decisions ({dedupeRows.length})
+          </p>
+          <p className="mt-1 text-xs text-stone-500">Remove a wrong decision and the next rebuild keeps the two products apart again.</p>
+          <ul className="mt-2 space-y-1.5">
+            {dedupeRows.map((row) => (
+              <li key={row.loser_key} className="flex items-start gap-2 text-xs text-stone-700">
+                <span className="min-w-0 flex-1">
+                  <span className="font-mono break-all">{row.loser_key}</span>
+                  {' → '}
+                  <span className="font-mono break-all">{row.survivor_key}</span>
+                  {` · ${Math.round(row.confidence * 100)}%`}
+                  {row.reason ? <span className="block text-stone-500">{row.reason}</span> : null}
+                </span>
+                <button
+                  onClick={() => removeDedupe(row.loser_key)}
+                  className="shrink-0 rounded-lg bg-red-50 px-2 py-1 font-bold text-red-700 hover:bg-red-100"
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {open && runs.length > 0 && (
+        <div className="border-t border-stone-100 px-4 py-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Recent runs and dead paths</p>
+          <ul className="mt-2 space-y-1 text-xs text-stone-700">
+            {runs.slice(0, 10).map((run) => (
+              <li key={run.run_id}>
+                <span className="font-bold">{run.kind}</span> · {run.status} · {run.started_at} · {(run.sources ?? []).join(', ')}
+              </li>
+            ))}
+          </ul>
+          {deadPathRows.length > 0 && (
+            <ul className="mt-2 space-y-1 text-xs text-red-700">
+              {deadPathRows.slice(0, 20).map((dead) => (
+                <li key={dead.path}>
+                  <span className="font-mono break-all">{dead.path}</span> · {dead.runs} run(s) · {dead.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {open && (
+        <div className="border-t border-stone-100 px-4 py-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Scraper thresholds</p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            {thresholdFields.map(([key, label]) => (
+              <label key={key} className="text-xs text-stone-600">
+                {label}
+                <input
+                  type="number"
+                  step="any"
+                  value={thresholds[key] ?? ''}
+                  onChange={(event) =>
+                    setThresholds((current) => ({ ...current, [key]: Number(event.target.value) }))
+                  }
+                  className="mt-1 block w-28 rounded-lg border border-stone-200 px-2 py-1.5 text-sm"
+                />
+              </label>
+            ))}
+            <button
+              onClick={saveThresholds}
+              className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-stone-800"
+            >
+              Save thresholds
+            </button>
+          </div>
+        </div>
+      )}
+
+      {open && archivedOffers.length > 0 && (
+        <div className="border-t border-stone-100 px-4 py-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Archived offers ({archivedOffers.length} shown)
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {archivedOffers.slice(0, 20).map((offer) => (
+              <li key={offer.id} className="flex items-start gap-2 text-xs text-stone-700">
+                <span className="min-w-0 flex-1">
+                  <span className="font-bold">{offer.source_site}</span> · {naira(offer.price)} · {offer.reason_code ?? offer.status}
+                  <span className="block truncate text-stone-500">{offer.source_url}</span>
+                </span>
+                <button
+                  onClick={() => promoteOffer(offer.id)}
+                  className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-700 hover:bg-emerald-100"
+                >
+                  Promote
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {open && spotSample.length > 0 && (
+        <div className="border-t border-stone-100 px-4 py-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Spot check ({spotSample.length} offers) — tick what matches the source page
+          </p>
+          <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
+            {spotSample.map((row) => (
+              <div key={row.id} className="flex items-start gap-2 text-xs text-stone-700">
+                <span className="min-w-0 flex-1">
+                  <span className="font-bold">{row.source_site}</span> · {naira(row.price)} ·{' '}
+                  {String(row.stated_specs?.name ?? row.id)}
+                  <span className="block text-stone-500">
+                    brand: {String(row.stated_specs?.brand ?? 'none')}
+                  </span>
+                </span>
+                {(['price', 'brand', 'model'] as const).map((key) => (
+                  <label key={key} className="flex shrink-0 items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={spotMarks[row.id]?.[key] ?? false}
+                      onChange={(event) =>
+                        setSpotMarks((current) => ({
+                          ...current,
+                          [row.id]: { price: false, brand: false, model: false, ...current[row.id], [key]: event.target.checked },
+                        }))
+                      }
+                    />
+                    {key}
+                  </label>
+                ))}
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={saveSpotCheck}
+            className="mt-2 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-stone-800"
+          >
+            Save spot check
+          </button>
         </div>
       )}
 

@@ -716,6 +716,19 @@ export async function handleScraperRoute(
     return json({ success: true, stored: decisions.length });
   }
 
+  // A human undoing one model decision from the review screen. The next
+  // rebuild then keeps the two ids apart again.
+  if (pathname === '/api/scraper/dedupe/remove' && method === 'POST') {
+    const body = await readBody(request);
+    const loserKey = text(body.loser_key);
+    if (!loserKey) return badRequest('A merge decision needs its loser_key.');
+    const result = await env.DB
+      .prepare('DELETE FROM dedupe_merges WHERE loser_key = ?')
+      .bind(loserKey)
+      .run();
+    return json({ success: true, removed: result.meta?.changes ?? 0 });
+  }
+
   // The trust and review numbers live in the settings table, so the owner can
   // change them without a deploy.
   if (pathname === '/api/scraper/thresholds' && method === 'GET') {
@@ -743,6 +756,7 @@ export async function handleScraperRoute(
     const limit = Math.min(Number(url.searchParams.get('limit') ?? 500) || 500, 5000);
     const offset = Math.max(Number(url.searchParams.get('offset') ?? 0) || 0, 0);
     const source = url.searchParams.get('source');
+    const statusFilter = url.searchParams.get('status');
     // The review screen asks for the offers of one candidate by id, because a
     // full-pool page carries every payload and is too heavy for a browser.
     const ids = (url.searchParams.get('ids') ?? '')
@@ -780,26 +794,27 @@ export async function handleScraperRoute(
           AND duplicate.image_hash = hardware_offers.image_hash
           AND duplicate.status = 'excluded'
           AND duplicate.reason_code = 'duplicate_of_existing_offer') AS collapsed_count`;
-    const rows = ids.length > 0
-      ? await env.DB
-          .prepare(
-            `SELECT ${columns} FROM hardware_offers WHERE id IN (${ids.map(() => '?').join(',')})`,
-          )
-          .bind(...ids)
-          .all<Record<string, unknown>>()
-      : source
-        ? await env.DB
-            .prepare(
-              `SELECT ${columns} FROM hardware_offers WHERE source_site = ? ORDER BY COALESCE(last_checked, '') ASC, id ASC LIMIT ? OFFSET ?`,
-            )
-            .bind(source, limit, offset)
-            .all<Record<string, unknown>>()
-        : await env.DB
-            .prepare(
-              `SELECT ${columns} FROM hardware_offers ORDER BY COALESCE(last_checked, '') ASC, id ASC LIMIT ? OFFSET ?`,
-            )
-            .bind(limit, offset)
-            .all<Record<string, unknown>>();
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (ids.length > 0) {
+      clauses.push(`id IN (${ids.map(() => '?').join(',')})`);
+      binds.push(...ids);
+    }
+    if (source) {
+      clauses.push('source_site = ?');
+      binds.push(source);
+    }
+    if (statusFilter) {
+      clauses.push('status = ?');
+      binds.push(statusFilter);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = await env.DB
+      .prepare(
+        `SELECT ${columns} FROM hardware_offers ${where} ORDER BY COALESCE(last_checked, '') ASC, id ASC LIMIT ? OFFSET ?`,
+      )
+      .bind(...binds, limit, offset)
+      .all<Record<string, unknown>>();
 
     return json(
       (rows.results ?? []).map((row) => ({

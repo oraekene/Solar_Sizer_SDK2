@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { readUnifiedKey } from './host/unified-key.mjs';
 import { loadWatchlist } from './watchlist.ts';
 import { WorkerClient } from './worker-client.ts';
-import { buildSemanticPrompt, parseSemanticVerdict, shouldApplySemantic } from './semantic.ts';
+import { buildSemanticMessages, parseSemanticVerdict, shouldApplySemantic } from './semantic.ts';
 import type { SemanticVerdict } from './semantic.ts';
 import { offerKey, rebuildAndPublish, rowToPayload } from './run-common.ts';
 import type { OfferPayload } from './run-common.ts';
@@ -26,6 +26,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function ask(
   unifiedKey: string,
   input: { title: string; currentBrand: string | null; sellerName: string | null; specs: Record<string, unknown> },
+  imageDataUrl?: string | null,
 ): Promise<SemanticVerdict | null> {
   try {
     const response = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
@@ -36,13 +37,29 @@ async function ask(
         temperature: 0,
         max_tokens: 200,
         response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: [{ type: 'text', text: buildSemanticPrompt(input) }] }],
+        messages: [{ role: 'user', content: buildSemanticMessages(input, imageDataUrl) }],
       }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(90_000),
     });
     if (!response.ok) return null;
     const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
     return parseSemanticVerdict(body.choices?.[0]?.message?.content ?? '');
+  } catch {
+    return null;
+  }
+}
+
+// The product image rides to the gateway as a data URL when the text pass
+// abstains, so a legible brand or logo can still resolve the candidate.
+async function imageDataUrlFor(url: unknown): Promise<string | null> {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return null;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > 2_500_000) return null;
+    const type = response.headers.get('content-type') ?? 'image/jpeg';
+    return `data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
   } catch {
     return null;
   }
@@ -72,6 +89,7 @@ async function main(): Promise<void> {
   const updated: OfferPayload[] = [];
   let asked = 0;
   let applied = 0;
+  let imageAsked = 0;
 
   for (const candidate of flagged) {
     if (asked >= LIMIT) break;
@@ -81,14 +99,30 @@ async function main(): Promise<void> {
     if (rows.length === 0) continue;
     const lead = rows[0];
     const specs = lead.stated_specs ?? {};
-    const verdict = await ask(unifiedKey, {
+    const input = {
       title: String(specs.name ?? candidate.proposed_data?.name ?? ''),
       currentBrand: typeof specs.brand === 'string' ? specs.brand : null,
       sellerName: lead.seller_name,
       specs,
-    });
+    };
+    let verdict = await ask(unifiedKey, input);
     asked += 1;
     await sleep(1000);
+    let usedImage = false;
+    if (!shouldApplySemantic(verdict)) {
+      const imageUrl = lead.trading_signals?.image_url;
+      const dataUrl = await imageDataUrlFor(imageUrl);
+      if (dataUrl) {
+        imageAsked += 1;
+        const imageVerdict = await ask(unifiedKey, input, dataUrl);
+        asked += 1;
+        await sleep(1000);
+        if (shouldApplySemantic(imageVerdict)) {
+          verdict = imageVerdict;
+          usedImage = true;
+        }
+      }
+    }
     if (!shouldApplySemantic(verdict) || !verdict) continue;
 
     for (const row of rows) {
@@ -97,7 +131,7 @@ async function main(): Promise<void> {
       const signals = { ...(payload.trading_signals ?? {}) };
       if (verdict.brand) stated.brand = verdict.brand;
       if (verdict.model) stated.resolved_model = verdict.model;
-      signals.semantic_brand_source = 'model_suggested';
+      signals.semantic_brand_source = usedImage ? 'model_suggested_image' : 'model_suggested';
       signals.semantic_confidence = verdict.confidence;
       signals.semantic_reason = verdict.reason.slice(0, 200);
       payload.stated_specs = stated;
@@ -125,13 +159,13 @@ async function main(): Promise<void> {
     rebuilt = result;
   }
 
-  console.log(`asked ${asked}, applied ${applied}, offers updated ${updated.length}`);
+  console.log(`asked ${asked}, image asked ${imageAsked}, applied ${applied}, offers updated ${updated.length}`);
   await client.reportRun({
     run_id: runId,
     kind: 'semantic',
     status: 'ok',
     sources: ['jiji', 'jumia', 'solarshopnigeria'],
-    report: { asked, applied, offers_updated: updated.length, candidates: rebuilt.candidates },
+    report: { asked, image_asked: imageAsked, applied, offers_updated: updated.length, candidates: rebuilt.candidates },
     started_at: startedAt,
     finished_at: new Date().toISOString(),
   });
