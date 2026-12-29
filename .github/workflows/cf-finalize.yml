@@ -42,8 +42,13 @@ jobs:
           CF_TOKEN_NEW: ${{ secrets.CF_TOKEN_NEW }}
         run: |
           set -euo pipefail
-          curl -sS -X DELETE -H "Authorization: Bearer ${CF_TOKEN_NEW}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database/19e21b1e-9bf3-42b5-be2d-d89e21f308d9" | head -c 500
-          echo ""
+          LIST=$(curl -sS -H "Authorization: Bearer ${CF_TOKEN_NEW}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database")
+          OLD_UUID=$(echo "${LIST}" | jq -r '[.result[] | select(.name == "solar-sizer-sdk2")][0].uuid // empty')
+          if [ -n "${OLD_UUID}" ]; then
+            echo "Deleting existing solar-sizer-sdk2 database ${OLD_UUID}"
+            curl -sS -X DELETE -H "Authorization: Bearer ${CF_TOKEN_NEW}" "https://api.cloudflare.com/client/v4/accounts/1fdc43122126f8bded6d95bd9fe13356/d1/database/${OLD_UUID}" | head -c 500
+            echo ""
+          fi
           curl -sS -X POST \
             -H "Authorization: Bearer ${CF_TOKEN_NEW}" \
             -H "content-type: application/json" \
