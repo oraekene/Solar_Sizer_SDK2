@@ -6,7 +6,19 @@ import { readFile } from 'node:fs/promises';
 import type { AliasTable } from './identity.ts';
 
 export type DiscoveryPath = { site: string; type: string; url: string; note?: string };
-export type BrandPath = { brand: string; path: string; priority?: boolean; reason?: string };
+export type BrandPath = {
+  brand: string;
+  /** The primary path when `paths` is not given. */
+  path: string;
+  /**
+   * Every verified entry pattern for this brand. The discovery runner tries
+   * each one, so a dead category facet does not hide a live brand store, and
+   * a repeated 404 is reported in the run report as a dead path.
+   */
+  paths?: string[];
+  priority?: boolean;
+  reason?: string;
+};
 export type ExcludedPath = { path?: string; path_pattern?: string; rule?: string };
 
 export type Watchlist = {
@@ -40,12 +52,19 @@ export function allDiscoveryPaths(watchlist: Watchlist): DiscoveryPath[] {
   const jumiaPaths = [...(brands.jumia_panels ?? []), ...(brands.jumia_batteries ?? [])].sort(
     (left, right) => Number(right.priority ?? false) - Number(left.priority ?? false),
   );
-  const brandEntries: DiscoveryPath[] = jumiaPaths.map((brand) => ({
-    site: 'jumia',
-    type: brands.jumia_panels?.includes(brand) ? 'panel' : 'battery',
-    url: `https://www.jumia.com.ng${brand.path}`,
-    note: `${brand.brand} brand path`,
-  }));
+  const brandEntries: DiscoveryPath[] = [];
+  for (const brand of jumiaPaths) {
+    const type = brands.jumia_panels?.includes(brand) ? 'panel' : 'battery';
+    const patterns = brand.paths && brand.paths.length > 0 ? brand.paths : [brand.path];
+    for (const pattern of patterns) {
+      brandEntries.push({
+        site: 'jumia',
+        type,
+        url: `https://www.jumia.com.ng${pattern}`,
+        note: `${brand.brand} brand path ${pattern}`,
+      });
+    }
+  }
 
   // A broad category page can spend a whole source budget before the next
   // path is reached, so the category and brand lists alternate.

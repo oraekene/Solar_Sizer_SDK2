@@ -25,7 +25,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:26ah-jo-power-gel-battery-93qMiaD4NeFN4FWcYc4qGa8G",
+        "status": 200,
+        "current_price": 46500,
+        "current_name": "12v, 26ah JO Power Gel Battery",
+        "current_brand": "GE",
+        "current_brand_canonical": "ge",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:deye-lithium-battery-48volts-49MUbtzfXmDePGwsF1iWziWs",
@@ -42,7 +56,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:deye-lithium-battery-48volts-49MUbtzfXmDePGwsF1iWziWs",
+        "status": 200,
+        "current_price": 990000,
+        "current_name": "5kwh Deye Lithium Battery 48volts",
+        "current_brand": "Deye",
+        "current_brand_canonical": "deye",
+        "expected_brand_from_title": "deye",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:51v-felicity-lithium-ion-battery-hZHFLYW8kGWaaJIIwGkvLzeN",
@@ -59,7 +87,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:51v-felicity-lithium-ion-battery-hZHFLYW8kGWaaJIIwGkvLzeN",
+        "status": 200,
+        "current_price": 4900000,
+        "current_name": "25kwh 51V Felicity Lithium Ion Battery",
+        "current_brand": "Felicitysolar",
+        "current_brand_canonical": "felicity",
+        "expected_brand_from_title": "felicity",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:120kwh-26-2v-sms-lithium-ion-battery-5-years-warranty-very-strong-8vaZ31J7Xjrv6sx7rJQNnB1y",
@@ -76,7 +118,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:120kwh-26-2v-sms-lithium-ion-battery-5-years-warranty-very-strong-8vaZ31J7Xjrv6sx7rJQNnB1y",
+        "status": 200,
+        "current_price": 950000,
+        "current_name": "5.120kwh 26.2v SMS Lithium Ion Battery 5 Years Warranty Very Strong",
+        "current_brand": "SMS",
+        "current_brand_canonical": "sms",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:25-6v-hyper-power-solar-lithium-batteries-is-available-BUzHWmgNcSYrVOTdmAcSmZ4t",
@@ -93,7 +149,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:25-6v-hyper-power-solar-lithium-batteries-is-available-BUzHWmgNcSYrVOTdmAcSmZ4t",
+        "status": 200,
+        "current_price": 1200000,
+        "current_name": "8kwh 25.6v Hyper Power Solar Lithium Batteries Is Available",
+        "current_brand": "Hyper",
+        "current_brand_canonical": "hyper",
+        "expected_brand_from_title": "hyper",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:solar-lithium-ion-battery-2-56kwh-24volt-wS5kzCGtSmPjp2KS22pSzMcS",
@@ -110,7 +180,21 @@
       "name_match": true,
       "brand_ok": false,
       "model_or_type_ok": true,
-      "note": "brand in the row or canonical id does not match the product title"
+      "note": "brand in the row or canonical id does not match the product title",
+      "rescore": {
+        "offer_id": "jiji:solar-lithium-ion-battery-2-56kwh-24volt-wS5kzCGtSmPjp2KS22pSzMcS",
+        "status": 200,
+        "current_price": 670000,
+        "current_name": "Felicity Solar Lithium Ion Battery 2.56kwh 24volt",
+        "current_brand": null,
+        "current_brand_canonical": null,
+        "expected_brand_from_title": "felicity",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": false,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:solar-lithium-ion-battery-15kwh-48volt-fR0iAGLaSY3ECMNTlKRzOvNo",
@@ -127,7 +211,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:solar-lithium-ion-battery-15kwh-48volt-fR0iAGLaSY3ECMNTlKRzOvNo",
+        "status": 200,
+        "current_price": 2100000,
+        "current_name": "Felicity Solar Lithium Ion Battery 15Kwh 48volt",
+        "current_brand": "Felicitysolar",
+        "current_brand_canonical": "felicity",
+        "expected_brand_from_title": "felicity",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:left-5kwh-51-2v-100ah-lifepo4-lithium-solar-battery-jk-bms-p8CM8puSinpp2sdASP5k0TFw",
@@ -144,7 +242,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:left-5kwh-51-2v-100ah-lifepo4-lithium-solar-battery-jk-bms-p8CM8puSinpp2sdASP5k0TFw",
+        "status": 200,
+        "current_price": 765000,
+        "current_name": "(1 Left)5kWh 51.2V 100Ah LiFePO4 Lithium Solar Battery – JK BMS",
+        "current_brand": "Unbranded",
+        "current_brand_canonical": "generic",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": false,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:5kwh-cworth-lithium-battery-12v-uBFINRok7VedxnirlkHfrRgt",
@@ -161,7 +273,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:5kwh-cworth-lithium-battery-12v-uBFINRok7VedxnirlkHfrRgt",
+        "status": 200,
+        "current_price": 450000,
+        "current_name": "3.5kwh Cworth Lithium Battery 12v",
+        "current_brand": "Cworth Energy",
+        "current_brand_canonical": "cworth",
+        "expected_brand_from_title": "cworth",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:quality-cworth-energy-1kwh-12-8v-lithium-battery-beJDUKeovAmRohj4bpifYj6m",
@@ -178,7 +304,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:quality-cworth-energy-1kwh-12-8v-lithium-battery-beJDUKeovAmRohj4bpifYj6m",
+        "status": 200,
+        "current_price": 420000,
+        "current_name": "Trusted Quality Cworth Energy 1kwh 12.8v Lithium Battery",
+        "current_brand": "Cworth Energy",
+        "current_brand_canonical": "cworth",
+        "expected_brand_from_title": "cworth",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:ecolion-48v-lithium-batteries-8XuyUsp4z4g4VSdsuqpf3IU0",
@@ -195,7 +335,21 @@
       "name_match": true,
       "brand_ok": false,
       "model_or_type_ok": true,
-      "note": "brand in the row or canonical id does not match the product title"
+      "note": "brand in the row or canonical id does not match the product title",
+      "rescore": {
+        "offer_id": "jiji:ecolion-48v-lithium-batteries-8XuyUsp4z4g4VSdsuqpf3IU0",
+        "status": 200,
+        "current_price": 1780000,
+        "current_name": "16kwh Ecolion 48v Lithium Batteries",
+        "current_brand": "Ecotech",
+        "current_brand_canonical": "ecotech",
+        "expected_brand_from_title": "ecolion",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": false,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:12v-pelicity-tubular-battery-42FZ6ylvllZEH7j90Ltgiq4K",
@@ -212,7 +366,21 @@
       "name_match": true,
       "brand_ok": false,
       "model_or_type_ok": true,
-      "note": "brand in the row or canonical id does not match the product title"
+      "note": "brand in the row or canonical id does not match the product title",
+      "rescore": {
+        "offer_id": "jiji:12v-pelicity-tubular-battery-42FZ6ylvllZEH7j90Ltgiq4K",
+        "status": 200,
+        "current_price": 210000,
+        "current_name": "240ah 12V Pelicity Tubular Battery",
+        "current_brand": "Pelicity tubular",
+        "current_brand_canonical": "pelicity-tubular",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:bificial-solar-panels-zchVTj5lQYYZbWcAZnKx53Jt",
@@ -229,7 +397,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:bificial-solar-panels-zchVTj5lQYYZbWcAZnKx53Jt",
+        "status": 200,
+        "current_price": 135000,
+        "current_name": "650W Bificial Solar Panels",
+        "current_brand": "JinkoSolar",
+        "current_brand_canonical": "jinko",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "panel",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:worth-solar-battery-2-5kwh-24v-yBNSTfxXQE5JidrcxzzpQgKW",
@@ -246,7 +428,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:worth-solar-battery-2-5kwh-24v-yBNSTfxXQE5JidrcxzzpQgKW",
+        "status": 200,
+        "current_price": 550000,
+        "current_name": "C Worth Solar Battery 2.5kwh/24v",
+        "current_brand": "Cworth Energy",
+        "current_brand_canonical": "cworth",
+        "expected_brand_from_title": "cworth",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:vanyo-2-5kwh-24v-solar-storage-battery-ikZcU1Fwj8tQwSEJFBlT0bxG",
@@ -263,7 +459,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:vanyo-2-5kwh-24v-solar-storage-battery-ikZcU1Fwj8tQwSEJFBlT0bxG",
+        "status": 200,
+        "current_price": 470000,
+        "current_name": "Original VANYO 2.5kWh 24V Solar Storage Battery",
+        "current_brand": "VANYO",
+        "current_brand_canonical": "vanyo",
+        "expected_brand_from_title": "vanyo",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:bms-lithium-battery-5kwh-48v-a64NGvwz2unHl1PBAo6zXedf",
@@ -280,7 +490,21 @@
       "name_match": true,
       "brand_ok": false,
       "model_or_type_ok": true,
-      "note": "brand in the row or canonical id does not match the product title"
+      "note": "brand in the row or canonical id does not match the product title",
+      "rescore": {
+        "offer_id": "jiji:bms-lithium-battery-5kwh-48v-a64NGvwz2unHl1PBAo6zXedf",
+        "status": 200,
+        "current_price": 900000,
+        "current_name": "Smart BMS Lithium Battery 5kwh 48v",
+        "current_brand": null,
+        "current_brand_canonical": null,
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": false,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:5kwh-24v-200ah-lithium-ion-battery-mGH6yBfmDl60AKp6lWrHbWVh",
@@ -297,7 +521,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:5kwh-24v-200ah-lithium-ion-battery-mGH6yBfmDl60AKp6lWrHbWVh",
+        "status": 200,
+        "current_price": 830000,
+        "current_name": "Cworth 5kwh 24v 200ah Lithium Ion Battery",
+        "current_brand": "Cworth Energy",
+        "current_brand_canonical": "cworth",
+        "expected_brand_from_title": "cworth",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:51-2v-6-2kva-48v-hyper-power-lithium-iron-battery-ktg7AwWaB90W3Es6tARaP5nE",
@@ -314,7 +552,21 @@
       "name_match": true,
       "brand_ok": false,
       "model_or_type_ok": true,
-      "note": "brand in the row or canonical id does not match the product title"
+      "note": "brand in the row or canonical id does not match the product title",
+      "rescore": {
+        "offer_id": "jiji:51-2v-6-2kva-48v-hyper-power-lithium-iron-battery-ktg7AwWaB90W3Es6tARaP5nE",
+        "status": 200,
+        "current_price": 2200000,
+        "current_name": "10kwh 51.2v/ 6.2kva 48v Hyper Power Lithium Iron Battery",
+        "current_brand": null,
+        "current_brand_canonical": null,
+        "expected_brand_from_title": "hyper",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": false,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:1200w-solar-generator-with-2-solar-panels-pec-51zS5XFA9hvaGgPsh31ByPFn",
@@ -331,7 +583,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": false,
-      "note": "wrong product type: the listing is a kit or storage system, not a panel"
+      "note": "wrong product type: the listing is a kit or storage system, not a panel",
+      "rescore": {
+        "offer_id": "jiji:1200w-solar-generator-with-2-solar-panels-pec-51zS5XFA9hvaGgPsh31ByPFn",
+        "status": 200,
+        "current_price": 939000,
+        "current_name": "Premium 1200W Solar Generator With 2 Solar Panels – PEC",
+        "current_brand": "PEC",
+        "current_brand_canonical": "pec",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": null,
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:storage-system-1500w-without-panels-2CNy9ptx8Z5Fm1L0eRhLisPz",
@@ -348,7 +614,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": false,
-      "note": "wrong product type: the listing is a kit or storage system, not a panel"
+      "note": "wrong product type: the listing is a kit or storage system, not a panel",
+      "rescore": {
+        "offer_id": "jiji:storage-system-1500w-without-panels-2CNy9ptx8Z5Fm1L0eRhLisPz",
+        "status": 200,
+        "current_price": 980000,
+        "current_name": "Energy Storage System 1500w Without Panels",
+        "current_brand": null,
+        "current_brand_canonical": null,
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": false,
+        "classified_type": null,
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:48v-africell-lithium-battery-8Q4FOoXFeBqm2R8KiAI5jiDn",
@@ -365,7 +645,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:48v-africell-lithium-battery-8Q4FOoXFeBqm2R8KiAI5jiDn",
+        "status": 200,
+        "current_price": 1500000,
+        "current_name": "10kwh 48v Africell Lithium Battery",
+        "current_brand": "Africell",
+        "current_brand_canonical": "africell",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:energy-5kwh-48v-lithium-ion-phosphate-battery-zcQ68dt3I5YD01F3HdLeP7i5",
@@ -382,7 +676,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:energy-5kwh-48v-lithium-ion-phosphate-battery-zcQ68dt3I5YD01F3HdLeP7i5",
+        "status": 200,
+        "current_price": 930000,
+        "current_name": "Cworth Energy 5kWh 48V Lithium Ion Phosphate Battery",
+        "current_brand": "Cworth Energy",
+        "current_brand_canonical": "cworth",
+        "expected_brand_from_title": "cworth",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:5kwh-48v-lithium-battery-hzBMfDce84G4oRF4ijCwaBXF",
@@ -399,7 +707,21 @@
       "name_match": true,
       "brand_ok": false,
       "model_or_type_ok": true,
-      "note": "brand in the row or canonical id does not match the product title"
+      "note": "brand in the row or canonical id does not match the product title",
+      "rescore": {
+        "offer_id": "jiji:5kwh-48v-lithium-battery-hzBMfDce84G4oRF4ijCwaBXF",
+        "status": 200,
+        "current_price": 990000,
+        "current_name": "Deye 5kwh 48v Lithium Battery",
+        "current_brand": "SMS",
+        "current_brand_canonical": "sms",
+        "expected_brand_from_title": "deye",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": false,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:aiko-anti-shade-solar-panel-high-voltage-mono-available-now-fTaZ1NjdmUStEMTSM78Rambl",
@@ -416,7 +738,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:aiko-anti-shade-solar-panel-high-voltage-mono-available-now-fTaZ1NjdmUStEMTSM78Rambl",
+        "status": 200,
+        "current_price": 105000,
+        "current_name": "600w Aiko Anti Shade Solar Panel High Voltage Mono Available Now",
+        "current_brand": "AIKO PANEL",
+        "current_brand_canonical": "aiko",
+        "expected_brand_from_title": "aiko",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "panel",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:jinko-bifercial-panel-8kwgWDHi3RkPGhKXPgQaxnVU",
@@ -433,7 +769,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:jinko-bifercial-panel-8kwgWDHi3RkPGhKXPgQaxnVU",
+        "status": 200,
+        "current_price": 115000,
+        "current_name": "613w Jinko Bifercial Panel",
+        "current_brand": "jinko",
+        "current_brand_canonical": "jinko",
+        "expected_brand_from_title": "jinko",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "panel",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:solar-light-will-panel-yYECNbAeDbKKUjmDz6Z0BI6I",
@@ -450,7 +800,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:solar-light-will-panel-yYECNbAeDbKKUjmDz6Z0BI6I",
+        "status": 200,
+        "current_price": 32000,
+        "current_name": "200w Solar Light Will Panel",
+        "current_brand": "FFG",
+        "current_brand_canonical": "ffg",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "panel",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jiji:15-36kwh-51-2v-lithium-battery-6nxdsSqqsWRFVioN6U2u1gtf",
@@ -467,7 +831,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jiji:15-36kwh-51-2v-lithium-battery-6nxdsSqqsWRFVioN6U2u1gtf",
+        "status": 200,
+        "current_price": 1700000,
+        "current_name": "Pattern 15.36kwh 51.2v Lithium Battery",
+        "current_brand": "Pattern",
+        "current_brand_canonical": "pattern",
+        "expected_brand_from_title": "pattern",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jumia:419766609",
@@ -484,7 +862,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jumia:419766609",
+        "status": 200,
+        "current_price": 236950,
+        "current_name": "itel Energy 12.8V 100Ah 1.28kwh LiFePO4 Lithium Battery, Bluetooth BMS, 3000+ Cycles - IPB-12100",
+        "current_brand": "itel Energy",
+        "current_brand_canonical": "itel",
+        "expected_brand_from_title": "itel",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jumia:419507785",
@@ -501,7 +893,21 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jumia:419507785",
+        "status": 200,
+        "current_price": 893520,
+        "current_name": "HumsiENK 5120Wh 24V 200Ah Plus LiFePO4 Battery, 250A Low-Temp BMS, 15000+ Cycles for Off-Grid Home Power Backup",
+        "current_brand": "HumsiENK",
+        "current_brand_canonical": "humsienk",
+        "expected_brand_from_title": null,
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     },
     {
       "offer_id": "jumia:418794547",
@@ -518,7 +924,31 @@
       "name_match": true,
       "brand_ok": true,
       "model_or_type_ok": true,
-      "note": "matches source page and title"
+      "note": "matches source page and title",
+      "rescore": {
+        "offer_id": "jumia:418794547",
+        "status": 200,
+        "current_price": 637000,
+        "current_name": "CWORTH ENERGY 2.56KWH 24V Lithium battery (100Ah 24V)",
+        "current_brand": "CWORTH ENERGY",
+        "current_brand_canonical": "cworth",
+        "expected_brand_from_title": "cworth",
+        "price_match": true,
+        "name_match": true,
+        "brand_ok": true,
+        "classified_type": "battery",
+        "classification_ok": true
+      }
     }
-  ]
+  ],
+  "rescore": {
+    "date": "2026-12-28",
+    "sample_size": 30,
+    "method": "Same 30 stored offers re-read and rebuilt with the updated parser and identity rules; brand is scored against the known brand found in the current title, and the generator/storage-system rows score correct only when excluded.",
+    "price_match": 30,
+    "name_match": 30,
+    "brand_ok": 23,
+    "classification_ok": 30,
+    "note": "Rescore after the parser and canonical fixes on 2026-12-28."
+  }
 }

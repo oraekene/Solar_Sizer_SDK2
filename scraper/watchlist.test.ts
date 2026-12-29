@@ -9,7 +9,14 @@ const watchlist: Watchlist = {
     { site: 'jiji', type: 'panel', url: 'https://jiji.ng/solar-energy-products' },
   ],
   brand_paths: {
-    jumia_panels: [{ brand: 'Jinko', path: '/solar-panels/jinko/', priority: true }],
+    jumia_panels: [
+      {
+        brand: 'Jinko',
+        path: '/jinko/',
+        paths: ['/jinko/', '/solar-panels/jinko/'],
+        priority: true,
+      },
+    ],
     solarshopnigeria: {
       path_template: '/products?brand={slug}',
       confirmed_slugs: ['jinko-solar'],
@@ -33,16 +40,16 @@ test('a blocked exact path and a blocked facet path are refused', () => {
 
 test('the confirmed brand paths join the discovery list', () => {
   const urls = allDiscoveryPaths(watchlist).map((path) => path.url);
+  assert.ok(urls.includes('https://www.jumia.com.ng/jinko/'));
   assert.ok(urls.includes('https://www.jumia.com.ng/solar-panels/jinko/'));
   assert.ok(urls.includes('https://solarshopnigeria.com/products?brand=jinko-solar'));
 });
 
 test('a brand path is reached before the second category page', () => {
   const urls = allDiscoveryPaths(watchlist).map((path) => path.url);
-  assert.ok(
-    urls.indexOf('https://www.jumia.com.ng/solar-panels/jinko/') <
-      urls.indexOf('https://jiji.ng/solar-energy-products'),
-  );
+  const firstBrand = urls.indexOf('https://www.jumia.com.ng/jinko/');
+  const secondCategory = urls.indexOf('https://jiji.ng/solar-energy-products');
+  assert.ok(firstBrand >= 0 && secondCategory >= 0 && firstBrand < secondCategory);
 });
 
 test('the shipped watchlist refuses every path in the robots rules', async () => {

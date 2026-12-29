@@ -103,6 +103,8 @@ Get-Content 'C:\Users\rotim\.local\solar-sizer-scraper\backfill.log' -Tail 20
 
 The owner wants every new listing, not a sample. The weekly crawl keeps its normal ceilings, and a manual run raises them for one run. The run resumes where the last one stopped, because a listing that is already known is skipped by its exact URL.
 
+Brand discovery uses several verified entry patterns per brand, such as the root Jumia brand store (`/jinko/`) and the category facet (`/solar-panels/jinko/`). The runner tries every pattern in `paths`, so one dead pattern does not hide a living brand store. Existing products do not depend on discovery paths: the sweep rechecks each stored direct product URL. A repeated 404 is listed under `dead_paths` in the run report and is a watchlist data fix. Jumia search URLs stay excluded because the robots rules block them.
+
 ```powershell
 gh workflow run scraper-discovery.yml `
   -f source_request_budget=8000 `
@@ -719,7 +721,7 @@ If the route answers `503`, a Kapso value is missing. If it answers `502`, Kapso
 
 A candidate with no fresh qualified offer is refused with `stale-candidate`. Run the sweep again before publishing in that case.
 
-The spot-check evidence for 2026-12-28 is in `docs/scraper-spot-check-2026-12-28.json`. The 30-offer draw matched price and source name on 30/30, brand on 24/30 and product type on 28/30, below the 90 percent accuracy gate.
+The spot-check evidence for 2026-12-28 is in `docs/scraper-spot-check-2026-12-28.json`. The 30-offer draw matched price and source name on 30/30, brand on 24/30 and product type on 28/30, below the 90 percent accuracy gate. The rescore with the updated parser is brand 23/30 and classification 30/30.
 
 ## Step 8: Confirm the alert path
 
