@@ -161,4 +161,8 @@ The alert body names the last successful sweep time or says `never`. The watchdo
 
 ## 9. Tests
 
-`npm test` runs 32 Worker tests and 70 scraper tests. The scraper tests cover the three adapters, the merge rules, the closed reason codes, FX, pacing and budgets, the watchlist loader and the image hash. All tests use saved fixtures and never touch the network.
+`npm test` runs the Worker tests and the scraper tests. The scraper tests cover the three adapters, the merge rules, the closed reason codes, FX, pacing and budgets, the watchlist loader and the image hash. All tests use saved fixtures and never touch the network.
+
+## 10. Human gates
+
+Reducing the number of human review gates is a large future project recorded in `docs/human-gates-reduction-scope.md`. New defaults in this document should state which existing human gate they feed, so the reduction programme can measure touches before and after.

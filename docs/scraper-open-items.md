@@ -74,7 +74,7 @@ Re-audit on 2026-12-28: every item in section 3 is built and closed. The datashe
 
 ## 6. The deferred register
 
-The design document section 11 holds fourteen rows that were consciously postponed: inverters, powerstations, charge controllers, wiring and accessories to phase two, the `products` table and kits to phase two, the Konga and CDcare adapters to phase 1b, AliExpress and Temu to phase three, social sources out of scope, CDcare installment prices to 1b, the used-price series, the reliability badge, seller rating and dispute history, true external reverse image search, full visual anti-counterfeit beyond price and trust and sticker OCR, VAT and landed-cost normalisation, and automatic kit promotion to phase two. None of them is unfinished work.
+The design document section 11 holds fourteen rows that were consciously postponed: inverters, powerstations, charge controllers, wiring and accessories to phase two, the `products` table and kits to phase two, the Konga and CDcare adapters to phase 1b, AliExpress and Temu to phase three, social sources out of scope, CDcare installment prices to 1b, the used-price series, the reliability badge, seller rating and dispute history, true external reverse image search, full visual anti-counterfeit beyond price and trust and sticker OCR, VAT and landed-cost normalisation, and automatic kit promotion to phase two. None of them is unfinished work. Reducing the number of human gates is also a large future project, recorded in `docs/human-gates-reduction-scope.md`; it is deferred work, not unfinished phase-one work.
 
 ## 7. The items the session itself flagged as skipped
 

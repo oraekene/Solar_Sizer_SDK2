@@ -57,6 +57,10 @@ The existing `scraper/watchlist.ts` and the per-source budget model are the seed
 4. Add affiliate or dropshipping offer fields and the disclosure path.
 5. Enable a second country only after its source validation and spot-check gates pass.
 
+## Human gates
+
+Every country adds its own review load if gates are copied per country. The human-gate reduction programme in `docs/human-gates-reduction-scope.md` applies globally: confidence tiers, audit sampling and probation pipelines are designed once and reused per country, so opening a new country adds exceptions to review, not a second full review queue.
+
 ## Safety and compliance
 
 Robots rules, terms of service, personal data handling, affiliate disclosure and consumer law are per country. A country profile is incomplete until those rules are recorded and the owner approves them.

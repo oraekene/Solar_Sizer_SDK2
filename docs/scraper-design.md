@@ -466,6 +466,7 @@ Everything in this list was discussed and consciously postponed. Nothing here bl
 | Full visual anti-counterfeit beyond price, trust and sticker OCR | 2 | A counterfeit sticker is a claim, not proof, and scraping cannot settle it. |
 | VAT adjustment, landed cost, delivery normalisation | 2 | The calculator ranks on shelf price, so changing the price basis now would distort every existing quote. |
 | Automatic kit promotion from an archived bundle | 2 | The archive promotion path exists in phase one, but splitting a bundle into a kit row needs the `products` table. |
+| Human-gate reduction programme | Future | Reducing human touches is a large future project with confidence tiers, audit sampling and kill switches per automation. See `docs/human-gates-reduction-scope.md`. It does not change the phase-one exit gates. |
 
 ## 12. Open items before implementation
 
