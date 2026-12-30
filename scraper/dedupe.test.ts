@@ -145,6 +145,27 @@ test('a member with no family facts is not clustered', () => {
   assert.equal(clustersOf([lonely]).length, 0);
 });
 
+test('an inverter or kit offer is never a dedupe member', () => {
+  const inverter = offer({
+    stated_specs: {
+      name: 'Itel 6000W Hybrid Inverter With Inbuilt MPPT Controller',
+      brand: 'itel',
+      watts: 6000,
+    },
+  });
+  assert.equal(memberOf(inverter, {}), null);
+  const kit = offer({
+    stated_specs: {
+      name: 'Haisic 8kWh Solar Package Kit With Installation',
+      brand: 'haisic',
+      watts: 650,
+      voltage_v: 48,
+      capacity_ah: 200,
+    },
+  });
+  assert.equal(memberOf(kit, {}), null);
+});
+
 test('a real offer becomes a member that carries the electrical facts', () => {
   const found = memberOf(offer(), {});
   assert.ok(found);

@@ -11,6 +11,7 @@
 import { identityOf } from './identity.ts';
 import type { AliasTable, Identity } from './identity.ts';
 import type { MergeOffer } from './merge.ts';
+import { nonProductReason } from './specs.ts';
 
 /** One canonical id inside a cluster of possible duplicates. */
 export type DedupeMember = {
@@ -63,6 +64,9 @@ export function memberOf(offer: MergeOffer, aliases: AliasTable): DedupeMember |
   const productType = productTypeOf(specs);
   if (!productType) return null;
   const name = typeof specs.name === 'string' ? specs.name : '';
+  // Inverters, kits and generators sit outside phase-one dedupe scope. The
+  // stored pool predates the parser exclusion, so the guard lives here too.
+  if (nonProductReason(name)) return null;
   const identity: Identity = identityOf(productType, specs, name, aliases);
   return {
     key: `${identity.family_key}|${identity.model ?? '*'}`,
