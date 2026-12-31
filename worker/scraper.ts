@@ -526,6 +526,12 @@ export async function handleScraperRoute(
       )
       .all<{ status: string; count: number; without_risk_flags: number }>();
 
+    const queueRows = await env.DB
+      .prepare('SELECT status, COUNT(*) AS count FROM scraper_queue GROUP BY status')
+      .all<{ status: string; count: number }>();
+    const queue: Record<string, number> = { pending: 0, done: 0, failed: 0, processing: 0 };
+    for (const row of queueRows.results ?? []) queue[row.status] = row.count;
+
     const strata = await env.DB
       .prepare(
         `SELECT source_site, trust_tier, COUNT(*) AS count
@@ -575,6 +581,7 @@ export async function handleScraperRoute(
         count: row.count,
         without_risk_flags: row.without_risk_flags ?? 0,
       })),
+      queue,
       sample,
     });
   }
